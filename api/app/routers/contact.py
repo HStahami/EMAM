@@ -1,5 +1,5 @@
 from datetime import timezone, datetime
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from app.database import get_db
 from app.models import ContactCreate
 from app.core.dependencies import require_admin
@@ -58,14 +58,19 @@ async def submit_contact(data: ContactCreate, request: Request):
 
 
 @router.get("/", summary="Get all contact messages (Admin Only)")
-async def get_all_contact_messages(request: Request, admin_user: dict = Depends(require_admin)):
+async def get_all_contact_messages(
+    request: Request,
+    limit: int = Query(default=300, ge=1, le=2000),
+    skip: int = Query(default=0, ge=0),
+    admin_user: dict = Depends(require_admin),
+):
     db = get_db()
     if db is None:
         return []
     try:
         tenant_id = resolve_user_tenant_id(admin_user, request)
         messages = []
-        async for doc in db.contact_messages.find(tenant_scope_query(tenant_id)).sort("created_at", -1):
+        async for doc in db.contact_messages.find(tenant_scope_query(tenant_id)).sort("created_at", -1).skip(skip).limit(limit):
             doc["_id"] = str(doc["_id"])
             messages.append(doc)
         return messages

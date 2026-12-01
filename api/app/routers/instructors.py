@@ -2,7 +2,7 @@ import re
 from urllib.parse import quote_plus
 from bson import ObjectId
 from datetime import timezone, datetime
-from fastapi import APIRouter, HTTPException, File, UploadFile, Form, Depends, status, Request
+from fastapi import APIRouter, HTTPException, File, UploadFile, Form, Depends, Query, status, Request
 from typing import Optional, List
 from app.database import get_db
 from app.core.dependencies import get_current_user, require_admin, require_roles
@@ -1014,14 +1014,19 @@ async def submit_faculty_application(request: Request):
 
 
 @router.get("/applications", summary="Get all faculty applications (Admin Only)")
-async def get_all_faculty_applications(request: Request, admin_user: dict = Depends(require_admin)):
+async def get_all_faculty_applications(
+    request: Request,
+    limit: int = Query(default=300, ge=1, le=2000),
+    skip: int = Query(default=0, ge=0),
+    admin_user: dict = Depends(require_admin),
+):
     db = get_db()
     if db is None:
         return []
     try:
         tenant_id = resolve_user_tenant_id(admin_user, request)
         apps = []
-        async for doc in db.faculty_applications.find(tenant_scope_query(tenant_id)).sort("created_at", -1):
+        async for doc in db.faculty_applications.find(tenant_scope_query(tenant_id)).sort("created_at", -1).skip(skip).limit(limit):
             doc["id"] = str(doc["_id"])
             doc["_id"] = str(doc["_id"])
             apps.append(doc)

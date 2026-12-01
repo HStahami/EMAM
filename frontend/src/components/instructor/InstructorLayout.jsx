@@ -58,6 +58,28 @@ export function InstructorLayout({ children }) {
   const [pwdSuccess, setPwdSuccess] = useState("");
   const [pwdLoading, setPwdLoading] = useState(false);
 
+  useEffect(() => {
+    if (user?.first_login) {
+      setShowFirstLoginModal(true);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user && user.role !== "instructor") return undefined;
+    const fetchUnread = async () => {
+      try {
+        const notifs = await notificationsApi.getAll();
+        const unread = notifs.filter((n) => !n.is_read).length;
+        setUnreadCount(unread);
+      } catch {
+        // silent fallback
+      }
+    };
+    void fetchUnread();
+    const interval = setInterval(() => { void fetchUnread(); }, 30000);
+    return () => clearInterval(interval);
+  }, [user]);
+
   if (user && user.role !== "instructor") {
     return (
       <div style={{ minHeight: "80vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "2rem" }}>
@@ -73,27 +95,6 @@ export function InstructorLayout({ children }) {
       </div>
     );
   }
-
-  useEffect(() => {
-    if (user?.first_login) {
-      setShowFirstLoginModal(true);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    const fetchUnread = async () => {
-      try {
-        const notifs = await notificationsApi.getAll();
-        const unread = notifs.filter((n) => !n.is_read).length;
-        setUnreadCount(unread);
-      } catch {
-        // silent fallback
-      }
-    };
-    void fetchUnread();
-    const interval = setInterval(() => { void fetchUnread(); }, 30000);
-    return () => clearInterval(interval);
-  }, []);
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();

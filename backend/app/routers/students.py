@@ -42,6 +42,8 @@ def _clean_doc(doc):
 async def get_all_students(
     request: Request,
     status: Optional[str] = Query(None, description="Filter by status: active, graduated, dropout, or all"),
+    limit: int = Query(default=500, ge=1, le=2000),
+    skip: int = Query(default=0, ge=0),
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
@@ -60,7 +62,7 @@ async def get_all_students(
                 extra["status"] = {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}
 
         students = []
-        async for doc in db.students.find(tenant_scope_query(tenant_id, extra)).sort("approved_at", -1):
+        async for doc in db.students.find(tenant_scope_query(tenant_id, extra)).sort("approved_at", -1).skip(skip).limit(limit):
             students.append(_clean_doc(doc))
         return students
     except Exception as e:

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, Trash2, LogOut, Bell, CheckCircle2, Megaphone, Shield, MessageSquare, Send, RefreshCw, Mail, Award, Search, Key, Hourglass, Users, Trophy, BookOpen, AlertTriangle, Calendar, ArrowRight, X, FileText, ExternalLink } from 'lucide-react';
+import { Plus, Trash2, LogOut, Bell, CheckCircle2, RefreshCw, Award, Search, Key, Hourglass, Users, Trophy, BookOpen, AlertTriangle, Calendar, X, FileText, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE, getAvatarUrl, BACKEND_URL, getActiveTenantSlug, setActiveTenantSlug } from '../../api/client';
 import { inputStyle } from '../../components/common/styles';
@@ -8,6 +8,10 @@ import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { AuditLogsTab } from '../../components/admin/AuditLogsTab';
 import { EmailLogsTab } from '../../components/admin/EmailLogsTab';
 import { TenantsTab } from '../../components/admin/TenantsTab';
+import { ContactsTab } from '../../components/admin/ContactsTab';
+import { NotificationsTab } from '../../components/admin/NotificationsTab';
+import { AnnouncementsTab } from '../../components/admin/AnnouncementsTab';
+import { ChatAuditTab } from '../../components/admin/ChatAuditTab';
 
 export function AdminDashboard({ onLogout }) {
   const { user: authUser } = useAuth();
@@ -5128,168 +5132,28 @@ export function AdminDashboard({ onLogout }) {
         )}
 
         {activeTab === 'contacts' && (
-          <div>
-            <h2 style={{ color: 'var(--color-white)', marginBottom: '1.5rem', fontSize: '1.6rem' }}>Contact Messages</h2>
-            <div className="table-responsive-container">
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    <th style={tableHeaderStyle}>Sender Name</th>
-                    <th style={tableHeaderStyle}>Email</th>
-                    <th style={tableHeaderStyle}>Message</th>
-                    <th style={tableHeaderStyle}>Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contacts.map(c => (
-                    <tr key={c._id}>
-                      <td style={tableCellStyle}>{c.first_name} {c.last_name}</td>
-                      <td style={tableCellStyle}>{c.email}</td>
-                      <td style={tableCellStyle}>{c.message}</td>
-                      <td style={tableCellStyle}>{new Date(c.created_at).toLocaleDateString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ContactsTab
+            contacts={contacts}
+            tableHeaderStyle={tableHeaderStyle}
+            tableCellStyle={tableCellStyle}
+          />
         )}
 
         {activeTab === 'notifications' && (
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-              <div>
-                <h2 style={{ color: 'var(--color-white)', margin: 0, fontSize: '1.6rem' }}>Live System Alerts & Notifications</h2>
-                <p style={{ color: '#aaa', margin: '4px 0 0 0', fontSize: '0.9rem' }}>
-                  Real-time notifications for student profile completions, registrations, and updates.
-                </p>
-              </div>
-              {unreadNotifsCount > 0 && (
-                <button
-                  onClick={handleMarkAllNotifsRead}
-                  className="glass-panel"
-                  style={{ padding: '8px 16px', color: 'var(--color-primary)', borderColor: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}
-                >
-                  <CheckCircle2 size={16} /> Mark All as Read
-                </button>
-              )}
-            </div>
-
-            {notifications.length === 0 ? (
-              <div className="glass-panel" style={{ padding: '3.5rem 2rem', textAlign: 'center', color: '#888' }}>
-                <Bell size={44} style={{ margin: '0 auto 1rem auto', opacity: 0.35, color: 'var(--color-primary)' }} />
-                <p style={{ fontSize: '1.15rem', color: '#e0e0e0', margin: 0, fontWeight: '500' }}>No notifications yet</p>
-                <p style={{ fontSize: '0.88rem', marginTop: '0.5rem', color: '#888' }}>
-                  When a student completes their profile or registers, instant alerts will appear here.
-                </p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {notifications.map((notif) => {
-                  const isUnread = !notif.is_read;
-                  const isProfileCompleted = notif.notification_type === 'student_profile_completed';
-                  return (
-                    <div
-                      key={notif._id || notif.id}
-                      className="glass-panel"
-                      style={{
-                        padding: '1.25rem 1.5rem',
-                        borderLeft: isUnread ? '4px solid var(--color-primary)' : '4px solid rgba(255,255,255,0.1)',
-                        background: isUnread ? 'rgba(241, 163, 42, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: '1rem',
-                        flexWrap: 'wrap',
-                        transition: 'all 0.2s ease'
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: '240px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.35rem' }}>
-                          <span style={{
-                            fontSize: '0.75rem',
-                            fontWeight: '600',
-                            textTransform: 'uppercase',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            background: notif.notification_type === 'student_update_request' ? 'rgba(243, 156, 18, 0.25)' : (isUnread ? 'rgba(241, 163, 42, 0.15)' : 'rgba(255,255,255,0.1)'),
-                            color: notif.notification_type === 'student_update_request' ? '#f39c12' : (isUnread ? 'var(--color-primary)' : '#aaa')
-                          }}>
-                            {notif.notification_type === 'student_update_request' ? 'Update Request' : isProfileCompleted ? 'Profile Completed' : (notif.notification_type || 'Alert')}
-                          </span>
-                          <span style={{ fontSize: '0.8rem', color: '#777' }}>
-                            {notif.created_at ? new Date(notif.created_at).toLocaleString() : ''}
-                          </span>
-                          {isUnread && (
-                            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--color-primary)' }} title="Unread" />
-                          )}
-                        </div>
-                        <h4 style={{ color: 'var(--color-white)', margin: '0 0 0.4rem 0', fontSize: '1.05rem', fontWeight: '600' }}>
-                          {notif.title}
-                        </h4>
-                        <p style={{ color: '#ccc', margin: 0, fontSize: '0.92rem', lineHeight: '1.4' }}>
-                          {notif.message}
-                        </p>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        {(notif.type === 'reschedule' || notif.notification_type === 'reschedule') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveTab('classes');
-                              setClassViewMode('reschedules');
-                              setRescheduleFilter('all');
-                              void fetchReschedules('all');
-                            }}
-                            className="btn-primary"
-                            style={{ padding: '6px 14px', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
-                          >
-                            Review Request
-                          </button>
-                        )}
-                        {(isProfileCompleted || notif.notification_type === 'student_update_request') && (
-                          <button
-                            onClick={async () => {
-                              setActiveTab('students');
-                              if (notif.related_entity_id) {
-                                let found = students.find(s => String(s._id || s.id) === String(notif.related_entity_id));
-                                if (!found) {
-                                  try {
-                                    const res = await fetch(`${API_BASE}/students/`, { headers });
-                                    const data = await res.json();
-                                    if (Array.isArray(data)) {
-                                      setStudents(data);
-                                      found = data.find(s => String(s._id || s.id) === String(notif.related_entity_id));
-                                    }
-                                  } catch (e) { console.error(e); }
-                                }
-                                if (found) setViewingStudent(found);
-                              }
-                            }}
-                            className="glass-panel"
-                            style={{ padding: '6px 12px', fontSize: '0.85rem', color: notif.notification_type === 'student_update_request' ? '#f39c12' : 'var(--color-primary)', borderColor: notif.notification_type === 'student_update_request' ? '#f39c12' : 'var(--color-primary)', cursor: 'pointer' }}
-                          >
-                            View Student Profile
-                          </button>
-                        )}
-                        {isUnread && (
-                          <button
-                            onClick={() => handleMarkSingleNotifRead(notif._id || notif.id)}
-                            className="glass-panel"
-                            style={{ padding: '6px 12px', fontSize: '0.85rem', color: '#aaa', cursor: 'pointer' }}
-                            title="Mark as read"
-                          >
-                            Mark Read
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <NotificationsTab
+            notifications={notifications}
+            unreadNotifsCount={unreadNotifsCount}
+            handleMarkAllNotifsRead={handleMarkAllNotifsRead}
+            handleMarkSingleNotifRead={handleMarkSingleNotifRead}
+            setActiveTab={setActiveTab}
+            setClassViewMode={setClassViewMode}
+            setRescheduleFilter={setRescheduleFilter}
+            fetchReschedules={fetchReschedules}
+            students={students}
+            setStudents={setStudents}
+            setViewingStudent={setViewingStudent}
+            headers={headers}
+          />
         )}
 
         {/* Admins Management Tab */}
@@ -5550,284 +5414,35 @@ export function AdminDashboard({ onLogout }) {
 
         {/* Announcements Tab */}
         {activeTab === 'announcements' && (
-          <div>
-            <div style={{ marginBottom: '1.5rem' }}>
-              <h2 style={{ color: 'var(--color-white)', margin: 0, fontSize: '1.6rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Megaphone size={24} style={{ color: 'var(--color-primary)' }} /> Broadcast Announcements &amp; Notifications
-              </h2>
-              <p style={{ color: '#f0ceb3', fontSize: '0.9rem', marginTop: '4px' }}>
-                Dispatch custom alert messages to Students, Instructors, All Platform Users, or Specific Individuals.
-              </p>
-            </div>
-
-            {bcSuccess && (
-              <div style={{ background: 'rgba(46, 204, 113, 0.15)', border: '1px solid rgba(46, 204, 113, 0.4)', color: '#2ecc71', padding: '12px 16px', borderRadius: '8px', marginBottom: '1.2rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CheckCircle2 size={18} /> {bcSuccess}
-              </div>
-            )}
-
-            {bcError && (
-              <div style={{ background: 'rgba(231, 76, 60, 0.15)', border: '1px solid rgba(231, 76, 60, 0.4)', color: '#e74c3c', padding: '12px 16px', borderRadius: '8px', marginBottom: '1.2rem' }}>
-                {bcError}
-              </div>
-            )}
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.5rem' }}>
-              {/* Broadcast Form Panel */}
-              <div className="glass-panel" style={{ padding: '1.8rem', borderRadius: '12px' }}>
-                <h3 style={{ color: '#fff', fontSize: '1.1rem', marginBottom: '1.2rem', fontWeight: 'bold' }}>Compose Broadcast</h3>
-                
-                <form onSubmit={handleBroadcastSubmit}>
-                  <div style={{ marginBottom: '1rem' }}>
-                    <label htmlFor="admin_bc_target_role" style={{ display: 'block', color: '#f0ceb3', fontSize: '0.85rem', marginBottom: '6px' }}>Target Audience</label>
-                    <select
-                      id="admin_bc_target_role"
-                      value={bcTargetRole}
-                      onChange={(e) => setBcTargetRole(e.target.value)}
-                      style={{ ...inputStyle, width: '100%', background: 'rgba(255,255,255,0.05)', color: '#fff' }}
-                    >
-                      <option value="all" style={{ background: '#2c050d' }}>All Platform Users (Students + Instructors)</option>
-                      <option value="student" style={{ background: '#2c050d' }}>All Enrolled Students Only</option>
-                      <option value="instructor" style={{ background: '#2c050d' }}>All Instructors Only</option>
-                      <option value="specific" style={{ background: '#2c050d' }}>Specific User (By ID / Name)</option>
-                    </select>
-                  </div>
-
-                  {bcTargetRole === 'specific' && (
-                    <div style={{ marginBottom: '1rem' }}>
-                      <label htmlFor="admin_bc_target_user" style={{ display: 'block', color: '#f0ceb3', fontSize: '0.85rem', marginBottom: '6px' }}>Select Specific Recipient</label>
-                      <select
-                        id="admin_bc_target_user"
-                        value={bcTargetUser}
-                        onChange={(e) => setBcTargetUser(e.target.value)}
-                        style={{ ...inputStyle, width: '100%', background: 'rgba(255,255,255,0.05)', color: '#fff' }}
-                      >
-                        <option value="" style={{ background: '#2c050d' }}>-- Select Recipient --</option>
-                        <optgroup label="Students" style={{ background: '#2c050d' }}>
-                          {students.map(s => (
-                            <option key={s._id || s.id} value={s._id || s.id} style={{ background: '#2c050d' }}>
-                              {s.full_name || s.student_name || s.username} ({s.roll_number || 'Student'})
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Instructors" style={{ background: '#2c050d' }}>
-                          {instructors.map(inst => (
-                            <option key={inst._id || inst.id} value={inst._id || inst.id} style={{ background: '#2c050d' }}>
-                              {inst.full_name || inst.name || inst.username} ({inst.specialization || 'Instructor'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
-                    </div>
-                  )}
-
-                  <div style={{ marginBottom: '1rem' }}>
-                    <label htmlFor="admin_bc_title" style={{ display: 'block', color: '#f0ceb3', fontSize: '0.85rem', marginBottom: '6px' }}>Announcement Title</label>
-                    <input
-                      id="admin_bc_title"
-                      type="text"
-                      placeholder="e.g. Important Platform Maintenance / Class Reschedule"
-                      value={bcTitle}
-                      onChange={(e) => setBcTitle(e.target.value)}
-                      required
-                      style={{ ...inputStyle, width: '100%' }}
-                    />
-                  </div>
-
-                  <div style={{ marginBottom: '1.2rem' }}>
-                    <label htmlFor="admin_bc_message" style={{ display: 'block', color: '#f0ceb3', fontSize: '0.85rem', marginBottom: '6px' }}>Message Content</label>
-                    <textarea id="admin_bc_message"
-                      rows={4}
-                      placeholder="Type your detailed message here..."
-                      value={bcMessage}
-                      onChange={(e) => setBcMessage(e.target.value)}
-                      required
-                      style={{ ...inputStyle, width: '100%', resize: 'vertical' }}
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={bcSending}
-                    className="btn-primary"
-                    style={{ width: '100%', padding: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: bcSending ? 'wait' : 'pointer' }}
-                  >
-                    <Send size={16} /> {bcSending ? 'Broadcasting...' : 'Send Announcement'}
-                  </button>
-                </form>
-              </div>
-
-              {/* Live Preview Card */}
-              <div className="glass-panel admin-broadcast-panel" style={{ padding: '1.8rem', borderRadius: '12px' }}>
-                <h3 className="admin-broadcast-panel-title" style={{ fontSize: '1.1rem', marginBottom: '1.2rem', fontWeight: 'bold' }}>Recipient Notification Preview</h3>
-                <p className="admin-broadcast-panel-sub" style={{ fontSize: '0.82rem', marginBottom: '1rem' }}>
-                  Here is how this announcement will render in recipient notification lists:
-                </p>
-
-                <div className="admin-broadcast-preview-box" style={{ borderRadius: '10px', padding: '1.2rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <span className="admin-broadcast-badge" style={{ fontSize: '0.75rem', fontWeight: 'bold', padding: '2px 8px', borderRadius: '4px' }}>
-                      ADMIN ANNOUNCEMENT
-                    </span>
-                    <span className="admin-broadcast-time" style={{ fontSize: '0.75rem' }}>Just now</span>
-                  </div>
-                  <h4 className="admin-broadcast-preview-title" style={{ fontSize: '1rem', margin: '6px 0', fontWeight: 'bold' }}>
-                    {bcTitle || 'Sample Announcement Title'}
-                  </h4>
-                  <p className="admin-broadcast-preview-msg" style={{ fontSize: '0.88rem', margin: 0, whiteSpace: 'pre-wrap' }}>
-                    {bcMessage || 'Sample announcement text will be displayed here for the selected target audience.'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AnnouncementsTab
+            bcSuccess={bcSuccess}
+            bcError={bcError}
+            bcTargetRole={bcTargetRole}
+            setBcTargetRole={setBcTargetRole}
+            bcTargetUser={bcTargetUser}
+            setBcTargetUser={setBcTargetUser}
+            bcTitle={bcTitle}
+            setBcTitle={setBcTitle}
+            bcMessage={bcMessage}
+            setBcMessage={setBcMessage}
+            bcSending={bcSending}
+            handleBroadcastSubmit={handleBroadcastSubmit}
+            students={students}
+            instructors={instructors}
+          />
         )}
 
         {/* Chat Audit Tab */}
         {activeTab === 'chataudit' && (
-          <div>
-            <div style={{ marginBottom: '1.5rem' }}>
-              <h2 style={{ color: 'var(--color-white)', margin: 0, fontSize: '1.6rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Shield size={24} style={{ color: 'var(--color-primary)' }} /> Student-Instructor Communication Audit
-              </h2>
-              <p style={{ color: '#f0ceb3', fontSize: '0.9rem', marginTop: '4px' }}>
-                Read-only administrative monitoring of all private direct messaging threads across the platform.
-              </p>
-            </div>
-
-            {/* Security Banner */}
-            <div style={{ background: 'rgba(241, 163, 42, 0.15)', border: '1px solid rgba(241, 163, 42, 0.15)', padding: '12px 18px', borderRadius: '8px', marginBottom: '1.5rem', color: '#f1a32a', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Shield size={18} style={{ flexShrink: 0 }} />
-              <span>
-                <strong> Audit Oversight Active:</strong> Administrators can inspect conversation history between students and their assigned instructors for policy compliance. Sending messages into private user threads is restricted.
-              </span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 340px) 1fr', gap: '1.5rem', minHeight: '520px' }}>
-              {/* Threads Sidebar */}
-              <div className="glass-panel" style={{ padding: '1.2rem', borderRadius: '12px', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                  <h3 style={{ color: '#fff', fontSize: '1.05rem', margin: 0, fontWeight: 'bold' }}>Active Threads</h3>
-                  <button onClick={() => { void fetchAuditThreads(); }} className="btn-secondary" style={{ padding: '4px 8px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <RefreshCw size={12} /> Refresh
-                  </button>
-                </div>
-
-                {loadingAuditThreads ? (
-                  <div style={{ color: '#aaa', padding: '2rem', textAlign: 'center', fontSize: '0.9rem' }}>Loading threads...</div>
-                ) : auditThreads.length === 0 ? (
-                  <div style={{ color: '#888', padding: '2rem', textAlign: 'center', fontSize: '0.88rem' }}>No student-instructor threads found yet.</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', maxHeight: '480px' }} className="no-scrollbar">
-                    {auditThreads.map((th) => {
-                      const thId = th.thread_id || th._id || th.id;
-                      const activeId = auditActiveThread ? (auditActiveThread.thread_id || auditActiveThread._id || auditActiveThread.id) : null;
-                      const isSelected = activeId && activeId === thId;
-                      return (
-                        <button
-                          type="button"
-                          key={thId}
-                          onClick={() => handleSelectAuditThread(th)}
-                          style={{
-                            width: '100%',
-                            textAlign: 'left',
-                            padding: '12px',
-                            borderRadius: '8px',
-                            background: isSelected ? 'rgba(241, 163, 42, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                            border: isSelected ? '1px solid rgba(241, 163, 42, 0.15)' : '1px solid rgba(255, 255, 255, 0.06)',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                            fontFamily: 'inherit',
-                            fontSize: 'inherit'
-                          }}
-                        >
-                          <div style={{ color: '#fff', fontWeight: 'bold', fontSize: '0.9rem', marginBottom: '4px' }}>
-                             {th.student_name || 'Student'} ↔  {th.instructor_name || 'Instructor'}
-                          </div>
-                          <div style={{ color: '#aaa', fontSize: '0.78rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {th.last_message || 'No messages exchanged yet'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Messages Viewer Area */}
-              <div className="glass-panel" style={{ padding: '1.2rem', borderRadius: '12px', display: 'flex', flexDirection: 'column' }}>
-                {auditActiveThread ? (
-                  <>
-                    <div style={{ paddingBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
-                        <h3 style={{ color: '#fff', fontSize: '1.1rem', margin: 0, fontWeight: 'bold' }}>
-                          Chat Audit: {auditActiveThread.student_name} &amp; {auditActiveThread.instructor_name}
-                        </h3>
-                        <span style={{ fontSize: '0.75rem', color: '#f1a32a' }}>
-                          Thread ID: {auditActiveThread.thread_id || auditActiveThread._id || auditActiveThread.id}
-                        </span>
-                      </div>
-                      <span style={{ fontSize: '0.75rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(255,255,255,0.06)', color: '#aaa', border: '1px solid rgba(255,255,255,0.1)' }}>
-                        Read-Only Audit Mode
-                      </span>
-                    </div>
-
-                    {/* Message Stream */}
-                    <div style={{ flex: 1, overflowY: 'auto', maxHeight: '360px', paddingRight: '6px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      {loadingAuditHistory ? (
-                        <div style={{ color: '#aaa', textAlign: 'center', padding: '2rem' }}>Loading message log...</div>
-                      ) : auditMessages.length === 0 ? (
-                        <div style={{ color: '#888', textAlign: 'center', padding: '2rem' }}>No messages in this chat thread yet.</div>
-                      ) : (
-                        auditMessages.map((msg) => {
-                          const senderDisplay = msg.sender_name || (msg.sender_role === 'student' ? auditActiveThread.student_name : auditActiveThread.instructor_name);
-                          return (
-                            <div key={msg._id || msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.sender_role === 'student' ? 'flex-start' : 'flex-end' }}>
-                              <div style={{ fontSize: '0.72rem', color: '#888', marginBottom: '3px' }}>
-                                <strong style={{ color: msg.sender_role === 'student' ? '#f0ceb3' : 'var(--color-primary)' }}>
-                                  {senderDisplay} ({msg.sender_role})
-                                </strong> • {new Date(msg.timestamp || msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                              <div style={{
-                                maxWidth: '75%',
-                                padding: '10px 14px',
-                                borderRadius: '12px',
-                                background: msg.sender_role === 'student' ? 'rgba(105, 14, 31, 0.55)' : 'rgba(241, 163, 42, 0.15)',
-                                border: msg.sender_role === 'student' ? '1px solid rgba(241, 163, 42, 0.25)' : '1px solid rgba(241, 163, 42, 0.35)',
-                                color: '#fff',
-                                fontSize: '0.88rem',
-                                lineHeight: '1.4'
-                              }}>
-                                {msg.content}
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-
-                    {/* Locked Bottom Message Input Bar */}
-                    <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <input
-                        type="text"
-                        disabled
-                        placeholder="Message input disabled for admin monitoring session..."
-                        style={{ ...inputStyle, width: '100%', opacity: 0.5, cursor: 'not-allowed' }}
-                      />
-                      <button disabled className="btn-secondary" style={{ opacity: 0.5, cursor: 'not-allowed', padding: '10px 16px' }}>
-                        Locked
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#888' }}>
-                    <MessageSquare size={48} style={{ opacity: 0.3, marginBottom: '1rem' }} />
-                    <p>Select a student-instructor thread from the sidebar to audit conversation history.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <ChatAuditTab
+            fetchAuditThreads={fetchAuditThreads}
+            loadingAuditThreads={loadingAuditThreads}
+            auditThreads={auditThreads}
+            auditActiveThread={auditActiveThread}
+            handleSelectAuditThread={handleSelectAuditThread}
+            loadingAuditHistory={loadingAuditHistory}
+            auditMessages={auditMessages}
+          />
         )}
 
         {/* Enterprise Audit Trail Tab */}

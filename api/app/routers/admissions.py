@@ -1,7 +1,7 @@
 from bson import ObjectId
 from datetime import timezone, datetime
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Depends, Request, status
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, status
 from app.database import get_db
 from app.models import AdmissionCreate, FeeStatusUpdate, AdmissionCancelRequest
 from app.core.dependencies import require_admin
@@ -115,14 +115,19 @@ async def submit_admission(data: AdmissionCreate, request: Request):
 
 
 @router.get("/", summary="Get all admission forms (Admin Only)")
-async def get_all_admissions(request: Request, admin_user: dict = Depends(require_admin)):
+async def get_all_admissions(
+    request: Request,
+    limit: int = Query(default=500, ge=1, le=2000),
+    skip: int = Query(default=0, ge=0),
+    admin_user: dict = Depends(require_admin),
+):
     db = get_db()
     if db is None:
         return []
     try:
         tenant_id = resolve_user_tenant_id(admin_user, request)
         admissions = []
-        async for doc in db.admissions.find(tenant_scope_query(tenant_id)).sort("created_at", -1):
+        async for doc in db.admissions.find(tenant_scope_query(tenant_id)).sort("created_at", -1).skip(skip).limit(limit):
             doc["_id"] = str(doc["_id"])
             if "fee_status" not in doc:
                 doc["fee_status"] = "pending"

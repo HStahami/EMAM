@@ -52,6 +52,19 @@ async def init_database(db):
         await db.submissions.create_index([("task_id", 1), ("student_id", 1)], unique=True)
         await db.enrollments.create_index([("student_id", 1), ("module_id", 1)], unique=True, sparse=True)
         await db.attendance.create_index([("student_id", 1), ("date", 1), ("slot_id", 1)], unique=True, sparse=True)
+
+        # Enterprise Operational & Audit Indexes
+        await db.audit_logs.create_index([("created_at", -1)])
+        await db.audit_logs.create_index("action")
+        await db.audit_logs.create_index("resource_type")
+        await db.audit_logs.create_index("actor_id")
+        await db.admissions.create_index("email")
+        await db.admissions.create_index("status")
+        await db.admissions.create_index([("created_at", -1)])
+        await db.faculty_applications.create_index("email")
+        await db.faculty_applications.create_index("status")
+        await db.class_sessions.create_index("instructor_id")
+        await db.reschedules.create_index("instructor_id")
     except Exception as e:
         print(f"[INIT DB] Note on index creation: {e}")
 

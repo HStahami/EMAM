@@ -20,6 +20,7 @@ from app.services.email_service import (
     sanitize_text
 )
 from app.services.notification_service import create_notification
+from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/api/instructors", tags=["Instructors"])
 
@@ -557,6 +558,7 @@ async def update_instructor(
 @router.post("/{instructor_id}/deactivate", summary="Deactivate an instructor account with reason (Admin Only)")
 async def deactivate_instructor(
     instructor_id: str,
+    request: Request,
     data: Optional[InstructorDeactivateRequest] = None,
     admin_user: dict = Depends(require_admin)
 ):
@@ -601,13 +603,23 @@ async def deactivate_instructor(
         if user_id:
             try:
                 await create_notification(
-                    user_id=str(user_id),
-                    type="system",
+                    db=db,
+                    recipient_user_id=user_id,
                     title="Instructor Account Deactivated",
-                    message=f"Your instructor account has been transitioned to inactive. Reason: {reason}"
+                    message=f"Your instructor account has been transitioned to inactive. Reason: {reason}",
+                    notification_type="system",
+                    related_entity_type="instructor",
+                    related_entity_id=instructor_id,
                 )
             except Exception as notif_err:
                 print(f"[INSTRUCTOR DEACTIVATE NOTIF ERROR]: {notif_err}")
+
+        await log_audit_event(
+            db, action="instructor.deactivated", resource_type="instructor",
+            resource_id=instructor_id, actor=admin_user,
+            details={"name": inst_name, "email": inst_email, "reason": reason},
+            request=request,
+        )
 
         return {"message": "Instructor account deactivated successfully.", "instructor_id": instructor_id}
     except HTTPException:
@@ -620,6 +632,7 @@ async def deactivate_instructor(
 @router.post("/{instructor_id}/reactivate", summary="Reactivate an instructor account (Admin Only)")
 async def reactivate_instructor(
     instructor_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
@@ -663,13 +676,23 @@ async def reactivate_instructor(
         if user_id:
             try:
                 await create_notification(
-                    user_id=str(user_id),
-                    type="system",
+                    db=db,
+                    recipient_user_id=user_id,
                     title="Instructor Account Reactivated",
-                    message="Your instructor account has been successfully reactivated. Welcome back!"
+                    message="Your instructor account has been successfully reactivated. Welcome back!",
+                    notification_type="system",
+                    related_entity_type="instructor",
+                    related_entity_id=instructor_id,
                 )
             except Exception as notif_err:
                 print(f"[INSTRUCTOR REACTIVATE NOTIF ERROR]: {notif_err}")
+
+        await log_audit_event(
+            db, action="instructor.reactivated", resource_type="instructor",
+            resource_id=instructor_id, actor=admin_user,
+            details={"name": inst_name, "email": inst_email},
+            request=request,
+        )
 
         return {"message": "Instructor account reactivated successfully.", "instructor_id": instructor_id}
     except HTTPException:
@@ -682,6 +705,7 @@ async def reactivate_instructor(
 @router.delete("/{instructor_id}", summary="Delete an instructor (Admin Only)")
 async def delete_instructor(
     instructor_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
@@ -700,6 +724,12 @@ async def delete_instructor(
         result = await db.instructors.delete_one({"_id": ObjectId(instructor_id)})
         if result.deleted_count == 0:
             raise HTTPException(status_code=404, detail="Instructor not found")
+        await log_audit_event(
+            db, action="instructor.deleted", resource_type="instructor",
+            resource_id=instructor_id, actor=admin_user,
+            details={"name": existing.get("name"), "email": existing.get("email")},
+            request=request,
+        )
         return {"message": "Instructor deleted."}
     except HTTPException:
         raise
@@ -987,7 +1017,7 @@ async def get_all_faculty_applications(admin_user: dict = Depends(require_admin)
 
 
 @router.patch("/applications/{app_id}/approve", summary="Approve faculty application and create instructor profile (Admin Only)")
-async def approve_faculty_application(app_id: str, admin_user: dict = Depends(require_admin)):
+async def approve_faculty_application(app_id: str, request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     if db is None:
         raise HTTPException(status_code=503, detail="Database unavailable.")
@@ -1148,6 +1178,13 @@ async def approve_faculty_application(app_id: str, admin_user: dict = Depends(re
         except Exception as notif_err:
             print(f"[FACULTY APPROVAL NOTIF ERROR]: {notif_err}")
 
+        await log_audit_event(
+            db, action="faculty_application.approved", resource_type="faculty_application",
+            resource_id=app_id, actor=admin_user,
+            details={"applicant_name": applicant_name, "applicant_email": applicant_email, "instructor_id": str(inst_id)},
+            request=request,
+        )
+
         return {
             "message": f"Faculty application approved. Instructor profile created for {applicant_name} and login credentials sent.",
             "instructor_id": str(inst_id),
@@ -1165,6 +1202,7 @@ async def approve_faculty_application(app_id: str, admin_user: dict = Depends(re
 @router.patch("/applications/{app_id}/cancel", summary="Cancel/reject faculty application (Admin Only)")
 async def cancel_faculty_application(
     app_id: str,
+    request: Request,
     data: Optional[FacultyApplicationCancelRequest] = None,
     admin_user: dict = Depends(require_admin)
 ):
@@ -1203,6 +1241,13 @@ async def cancel_faculty_application(
                 )
             except Exception as mail_err:
                 print(f"[FACULTY CANCEL EMAIL ERROR]: {mail_err}")
+
+        await log_audit_event(
+            db, action="faculty_application.canceled", resource_type="faculty_application",
+            resource_id=app_id, actor=admin_user,
+            details={"applicant_name": applicant_name, "applicant_email": applicant_email, "reason": reason},
+            request=request,
+        )
 
         return {
             "message": f"Faculty application for {applicant_name} has been canceled and notification email sent.",

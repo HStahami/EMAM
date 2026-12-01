@@ -2,13 +2,14 @@ from datetime import timezone, datetime
 from typing import Optional, List
 from bson import ObjectId
 from pydantic import BaseModel, EmailStr, Field
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Request, status
 
 from app.config import settings
 from app.database import get_db
 from app.core.dependencies import require_admin, require_system_admin, is_system_admin_user
 from app.core.security import hash_password
 from app.services.notification_service import create_notification
+from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/api/admins", tags=["Admins"])
 
@@ -80,6 +81,7 @@ async def list_admins(
 @router.post("/", summary="Create a new administrator account (System Admin Only)")
 async def create_admin_account(
     req: CreateAdminRequest,
+    request: Request,
     current_admin: dict = Depends(require_system_admin)
 ):
     """
@@ -165,6 +167,13 @@ async def create_admin_account(
     except Exception as e:
         print(f"[ADMIN NOTIF] Failed to dispatch admin creation notice: {e}")
 
+    await log_audit_event(
+        db, action="admin.created", resource_type="admin",
+        resource_id=str(res.inserted_id), actor=current_admin,
+        details={"username": clean_username, "email": clean_email},
+        request=request,
+    )
+
     return {
         "message": "Administrator account created successfully.",
         "admin": _clean_admin_doc(admin_doc)
@@ -176,6 +185,7 @@ async def create_admin_account(
 async def change_admin_password(
     admin_id: str,
     req: ChangeAdminPasswordRequest,
+    request: Request,
     current_admin: dict = Depends(require_admin)
 ):
     """
@@ -239,12 +249,20 @@ async def change_admin_password(
         except Exception as e:
             print(f"[ADMIN NOTIF] Failed to send password reset notice: {e}")
 
+    await log_audit_event(
+        db, action="admin.password_changed", resource_type="admin",
+        resource_id=admin_id, actor=current_admin,
+        details={"target_username": target_admin.get("username")},
+        request=request,
+    )
+
     return {"message": "Administrator password updated successfully.", "admin_id": admin_id}
 
 
 @router.patch("/{admin_id}/toggle-status", summary="Toggle administrator active/inactive status (System Admin Only)")
 async def toggle_admin_status(
     admin_id: str,
+    request: Request,
     current_admin: dict = Depends(require_system_admin)
 ):
     """
@@ -316,6 +334,13 @@ async def toggle_admin_status(
         }
     )
 
+    await log_audit_event(
+        db, action="admin.status_toggled", resource_type="admin",
+        resource_id=admin_id, actor=current_admin,
+        details={"target_username": target_admin.get("username"), "is_active": new_is_active},
+        request=request,
+    )
+
     return {
         "message": f"Administrator account {'activated' if new_is_active else 'deactivated'} successfully.",
         "admin_id": admin_id,
@@ -327,6 +352,7 @@ async def toggle_admin_status(
 @router.delete("/{admin_id}", summary="Delete an administrator account (System Admin Only)")
 async def delete_admin_account(
     admin_id: str,
+    request: Request,
     current_admin: dict = Depends(require_system_admin)
 ):
     """
@@ -380,4 +406,10 @@ async def delete_admin_account(
         )
 
     await db.users.delete_one({"_id": target_oid})
+    await log_audit_event(
+        db, action="admin.deleted", resource_type="admin",
+        resource_id=admin_id, actor=current_admin,
+        details={"target_username": target_admin.get("username"), "target_email": target_admin.get("email")},
+        request=request,
+    )
     return {"message": "Administrator account deleted successfully.", "admin_id": admin_id}

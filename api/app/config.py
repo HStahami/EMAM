@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     # CORS configuration
     ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS", "")
 
+    # Enterprise Infrastructure & Observability (Optional / Gradual Rollout)
+    UPSTASH_REDIS_REST_URL: str = os.getenv("UPSTASH_REDIS_REST_URL", "")
+    UPSTASH_REDIS_REST_TOKEN: str = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
+    RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
+    RATE_LIMIT_MAX_BUCKETS: int = int(os.getenv("RATE_LIMIT_MAX_BUCKETS", 10000))
+    LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+
     # Portal URLs for credential notices
     STUDENT_PORTAL_URL: str = "/student/login"
     INSTRUCTOR_PORTAL_URL: str = "/instructor/login"
@@ -82,6 +89,10 @@ def validate_production_config(cfg: Settings) -> None:
             raise RuntimeError(
                 "CRITICAL SECURITY CONFIGURATION ERROR: JWT_SECRET_KEY must be at least 32 characters in production."
             )
+        if not cfg.ALLOWED_ORIGINS.strip():
+            print("[SECURITY WARNING] ALLOWED_ORIGINS is not configured in production. Configure explicit frontend origins to lock down CORS.")
+        if not cfg.CLOUDINARY_CLOUD_NAME.strip():
+            print("[INFRA WARNING] CLOUDINARY_CLOUD_NAME is not configured in production. Ephemeral local uploads will not persist on serverless hosts.")
     else:
         # Development fallback with warning
         if not jwt_secret or jwt_secret.lower() == "secret":

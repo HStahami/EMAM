@@ -1,12 +1,13 @@
 import uuid
 from datetime import timezone, datetime
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Request, status
 from app.config import settings
 from app.database import get_db
 from app.models import LoginRequest, Token, UserResponse, ChangePasswordRequest
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.dependencies import get_current_user
+from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
@@ -69,7 +70,7 @@ async def _resolve_user_response(db, user: dict) -> UserResponse:
 
 
 @router.post("/login", response_model=Token, summary="Multi-role User & Admin login")
-async def login(data: LoginRequest):
+async def login(data: LoginRequest, request: Request):
     """
     Unified login endpoint for Admin, Instructor, and Student.
     Authenticates against MongoDB `users` collection using Argon2id.
@@ -121,6 +122,11 @@ async def login(data: LoginRequest):
             user["_id"] = res.inserted_id
 
     if not user:
+        await log_audit_event(
+            db, action="auth.login_failed", resource_type="user",
+            details={"identifier": identifier_lower, "reason": "user_not_found"},
+            request=request, status="failure",
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password"
@@ -128,6 +134,12 @@ async def login(data: LoginRequest):
 
     # Verify password with Argon2id
     if not verify_password(data.password, user.get("password_hash", "")):
+        await log_audit_event(
+            db, action="auth.login_failed", resource_type="user",
+            resource_id=str(user["_id"]), actor=user,
+            details={"identifier": identifier_lower, "reason": "invalid_password"},
+            request=request, status="failure",
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password"
@@ -135,6 +147,12 @@ async def login(data: LoginRequest):
 
     # Verify status
     if user.get("status", "active") != "active" or user.get("is_active") is False:
+        await log_audit_event(
+            db, action="auth.login_blocked", resource_type="user",
+            resource_id=str(user["_id"]), actor=user,
+            details={"reason": "account_inactive"},
+            request=request, status="failure",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account has been deactivated. Please contact administration."
@@ -163,6 +181,13 @@ async def login(data: LoginRequest):
     token = create_access_token(token_data)
     user_response = await _resolve_user_response(db, user)
 
+    await log_audit_event(
+        db, action="auth.login_success", resource_type="user",
+        resource_id=str(user["_id"]), actor=user,
+        details={"role": user.get("role", "student")},
+        request=request,
+    )
+
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -183,6 +208,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 @router.post("/change-password", summary="Change current user password")
 async def change_password(
     data: ChangePasswordRequest,
+    request: Request,
     current_user: dict = Depends(get_current_user)
 ):
     """Allow an authenticated user to change their password."""
@@ -210,5 +236,10 @@ async def change_password(
                 "updated_at": datetime.now(timezone.utc)
             }
         }
+    )
+    await log_audit_event(
+        db, action="auth.password_changed", resource_type="user",
+        resource_id=str(current_user["_id"]), actor=current_user,
+        request=request,
     )
     return {"message": "Password changed successfully."}

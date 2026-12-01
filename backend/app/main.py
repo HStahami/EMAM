@@ -1,14 +1,27 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+import json
+import logging
 import os
+import time
+import traceback
+import uuid
 from pathlib import Path
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from app.database import connect_to_mongo, close_mongo_connection
+from app.core.rate_limiter import RATE_LIMIT_RULES, check_rate_limit, extract_client_ip
 from app.routers import (
     admissions, students, instructors, modules, slots, contact, auth, dashboard,
-    enrollments, tasks, submissions, assessments, attendance, notifications, resources, reports, storage, admins, messages, notes, reschedules, class_sessions, typing
+    enrollments, tasks, submissions, assessments, attendance, notifications, resources, reports, storage, admins, messages, notes, reschedules, class_sessions, typing, audit
 )
+
+logger = logging.getLogger("emam.api")
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    logger.addHandler(handler)
+logger.setLevel(logging.INFO)
 
 
 @asynccontextmanager
@@ -58,61 +71,31 @@ if settings.ALLOWED_ORIGINS:
         if orig.strip() and orig.strip() not in allowed_origins:
             allowed_origins.append(orig.strip())
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins if settings.ALLOWED_ORIGINS else ["*"],
-    allow_origin_regex=r"^https?:\/\/.*$" if not settings.ALLOWED_ORIGINS else None,
-    allow_credentials=False if not settings.ALLOWED_ORIGINS else True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-import time
-from collections import defaultdict
-from fastapi.responses import JSONResponse
-
-# Thread-safe in-memory rate limit tracking
-# Key: (ip, route_prefix) -> list of timestamps
-_rate_limits = defaultdict(list)
-
-RATE_LIMIT_RULES = {
-    "/api/auth/login": (15, 60),      # 15 login attempts per minute per IP
-    "/api/admissions": (20, 60),      # 20 admissions per minute per IP
-    "/api/contact": (15, 60),         # 15 messages per minute per IP
-}
-
 
 @app.middleware("http")
-async def rate_limiting_middleware(request, call_next):
+async def rate_limiting_middleware(request: Request, call_next):
     """
     Protects public mutation endpoints against brute-force attacks, DDoS, and bot spamming.
+    Uses Upstash Redis when configured, with bounded sliding-window fallback.
     """
-    client_ip = request.client.host if request.client else "unknown"
     path = request.scope.get("path", "")
 
     for route_prefix, (max_reqs, window_seconds) in RATE_LIMIT_RULES.items():
         if (path.startswith(route_prefix) or path.startswith(route_prefix.replace("/api", ""))) and request.method in ["POST", "PATCH"]:
-            now = time.time()
-            bucket_key = (client_ip, route_prefix)
-
-            # Purge timestamps older than the rate limit window
-            _rate_limits[bucket_key] = [t for t in _rate_limits[bucket_key] if now - t < window_seconds]
-
-            if len(_rate_limits[bucket_key]) >= max_reqs:
+            allowed, retry_after = await check_rate_limit(request, route_prefix, max_reqs, window_seconds)
+            if not allowed:
                 return JSONResponse(
                     status_code=429,
+                    headers={"Retry-After": str(retry_after)},
                     content={"detail": "Request limit exceeded. Please wait a moment before trying again."}
                 )
-
-            _rate_limits[bucket_key].append(now)
             break
 
     return await call_next(request)
 
 
 @app.middleware("http")
-async def normalize_api_path(request, call_next):
+async def normalize_api_path(request: Request, call_next):
     """
     Ensures that if Vercel serverless rewrites strip '/api', internal FastAPI
     routing routes the request seamlessly to the registered router endpoints.
@@ -122,7 +105,8 @@ async def normalize_api_path(request, call_next):
         "/auth", "/dashboard", "/admissions", "/students", "/instructors",
         "/modules", "/slots", "/contact", "/enrollments", "/tasks",
         "/submissions", "/assessments", "/attendance", "/notifications",
-        "/resources", "/reports", "/storage", "/admins", "/messages", "/notes", "/reschedules", "/class-sessions"
+        "/resources", "/reports", "/storage", "/admins", "/messages", "/notes",
+        "/reschedules", "/class-sessions", "/typing", "/audit-logs"
     ]
     if not path.startswith("/api") and any(path.startswith(p) for p in prefixes):
         request.scope["path"] = f"/api{path}"
@@ -130,7 +114,56 @@ async def normalize_api_path(request, call_next):
 
 
 @app.middleware("http")
-async def add_security_headers(request, call_next):
+async def request_tracing_and_error_middleware(request: Request, call_next):
+    """
+    Attaches a unique X-Request-ID per request, logs structured telemetry for API calls,
+    and ensures unhandled exceptions return safe JSON without leaking tracebacks.
+    """
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    request.state.request_id = request_id
+    start_time = time.perf_counter()
+    path = request.scope.get("path", "")
+
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        logger.error(json.dumps({
+            "event": "unhandled_exception",
+            "request_id": request_id,
+            "method": request.method,
+            "path": path,
+            "ip": extract_client_ip(request),
+            "duration_ms": duration_ms,
+            "error": str(exc),
+            "traceback": traceback.format_exc(),
+        }))
+        return JSONResponse(
+            status_code=500,
+            headers={"X-Request-ID": request_id},
+            content={
+                "detail": "An unexpected internal error occurred. Please reference your Request ID if contacting support.",
+                "request_id": request_id,
+            },
+        )
+
+    duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    if path.startswith("/api") or path.startswith("/health"):
+        logger.info(json.dumps({
+            "event": "http_request",
+            "request_id": request_id,
+            "method": request.method,
+            "path": path,
+            "status_code": response.status_code,
+            "duration_ms": duration_ms,
+            "ip": extract_client_ip(request),
+        }))
+    return response
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
     """
     Injects high-grade cyber security headers (HSTS, NoSniff, SameOrigin, Referrer-Policy, Permissions-Policy).
     """
@@ -142,6 +175,17 @@ async def add_security_headers(request, call_next):
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     response.headers["Permissions-Policy"] = "camera=*, microphone=*, geolocation=()"
     return response
+
+
+# Register CORSMiddleware outermost so even 429/500 responses preserve CORS headers
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins if settings.ALLOWED_ORIGINS else ["*"],
+    allow_origin_regex=r"^https?:\/\/.*$" if not settings.ALLOWED_ORIGINS else None,
+    allow_credentials=False if not settings.ALLOWED_ORIGINS else True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # Include all routers
@@ -168,6 +212,7 @@ app.include_router(notes.router)
 app.include_router(reschedules.router)
 app.include_router(class_sessions.router)
 app.include_router(typing.router)
+app.include_router(audit.router)
 
 from fastapi.responses import FileResponse
 
@@ -195,7 +240,9 @@ async def health_check():
         "database": db_status,
         "database_error": db_error,
         "environment": settings.ENVIRONMENT,
-        "mongodb_configured": bool(settings.MONGODB_URI and "localhost" not in settings.MONGODB_URI)
+        "mongodb_configured": bool(settings.MONGODB_URI and "localhost" not in settings.MONGODB_URI),
+        "rate_limiter": "upstash_redis" if (settings.UPSTASH_REDIS_REST_URL and settings.UPSTASH_REDIS_REST_TOKEN) else "memory",
+        "storage": "cloudinary" if settings.CLOUDINARY_CLOUD_NAME else "local",
     }
 
 

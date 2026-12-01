@@ -835,3 +835,23 @@ export const typingApi = {
   },
 };
 
+// Enterprise Audit Logs API
+export const auditApi = {
+  getLogs: async ({ action = "", resource_type = "", actor = "", limit = 50, skip = 0 } = {}) => {
+    const params = new URLSearchParams();
+    if (action) params.set("action", action);
+    if (resource_type) params.set("resource_type", resource_type);
+    if (actor) params.set("actor", actor);
+    params.set("limit", String(limit));
+    params.set("skip", String(skip));
+    const res = await apiClient(`/audit-logs/?${params.toString()}`);
+    if (!res.ok) throw new Error("Failed to load audit logs");
+    return res.json();
+  },
+  getSummary: async () => {
+    const res = await apiClient("/audit-logs/summary");
+    if (!res.ok) throw new Error("Failed to load audit log summary");
+    return res.json();
+  },
+};
+

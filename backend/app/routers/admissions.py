@@ -1,7 +1,7 @@
 from bson import ObjectId
 from datetime import timezone, datetime
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Request, status
 from app.database import get_db
 from app.models import AdmissionCreate, FeeStatusUpdate, AdmissionCancelRequest
 from app.core.dependencies import require_admin
@@ -17,6 +17,7 @@ from app.services.email_service import (
 from app.services.whatsapp_service import send_whatsapp_admission_alert
 from app.services.credential_service import generate_secure_temporary_password, send_student_credentials
 from app.services.notification_service import create_notification
+from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/api/admissions", tags=["Admissions"])
 
@@ -131,6 +132,7 @@ async def get_all_admissions(admin_user: dict = Depends(require_admin)):
 async def update_fee_status(
     form_id: str,
     data: FeeStatusUpdate,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
@@ -148,6 +150,12 @@ async def update_fee_status(
         )
         if result.matched_count == 0:
             raise HTTPException(status_code=404, detail="Admission form not found")
+        await log_audit_event(
+            db, action="admission.fee_status_updated", resource_type="admission",
+            resource_id=form_id, actor=admin_user,
+            details={"fee_status": data.fee_status.lower()},
+            request=request,
+        )
         return {"message": f"Fee status updated to '{data.fee_status.lower()}'"}
     except HTTPException:
         raise
@@ -185,7 +193,7 @@ async def send_fee_email(form_id: str, admin_user: dict = Depends(require_admin)
 
 
 @router.patch("/{form_id}/approve", summary="Approve admission & provision student account (Admin Only)")
-async def approve_admission(form_id: str, admin_user: dict = Depends(require_admin)):
+async def approve_admission(form_id: str, request: Request, admin_user: dict = Depends(require_admin)):
     """
     Approves admission, generates unique sequential student code,
     provisions student user account with Argon2id hash, and delivers temporary credentials.
@@ -306,6 +314,13 @@ async def approve_admission(form_id: str, admin_user: dict = Depends(require_adm
             related_entity_id=form_id
         )
 
+        await log_audit_event(
+            db, action="admission.approved", resource_type="admission",
+            resource_id=form_id, actor=admin_user,
+            details={"student_code": student_code, "student_email": student_email, "student_id": str(new_student_id)},
+            request=request,
+        )
+
         return {
             "message": "Admission approved, student code generated, user account provisioned, and credentials sent.",
             "student_code": student_code,
@@ -321,6 +336,7 @@ async def approve_admission(form_id: str, admin_user: dict = Depends(require_adm
 @router.patch("/{form_id}/cancel", summary="Cancel a student admission (Admin Only)")
 async def cancel_admission(
     form_id: str,
+    request: Request,
     data: Optional[AdmissionCancelRequest] = None,
     admin_user: dict = Depends(require_admin)
 ):
@@ -358,6 +374,13 @@ async def cancel_admission(
                 )
             except Exception as mail_err:
                 print(f"[ADMISSION CANCEL EMAIL ERROR]: {mail_err}")
+
+        await log_audit_event(
+            db, action="admission.canceled", resource_type="admission",
+            resource_id=form_id, actor=admin_user,
+            details={"student_email": student_email, "reason": reason},
+            request=request,
+        )
 
         return {
             "message": "Admission canceled and notification email sent to applicant.",

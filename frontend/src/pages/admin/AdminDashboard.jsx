@@ -5,6 +5,7 @@ import { API_BASE, getAvatarUrl, BACKEND_URL } from '../../api/client';
 import { inputStyle } from '../../components/common/styles';
 import { notificationsApi, messagesApi, studentsApi, reschedulesApi, classSessionsApi, dashboardApi } from '../../api';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
+import { AuditLogsTab } from '../../components/admin/AuditLogsTab';
 
 export function AdminDashboard({ onLogout }) {
   const { user: authUser } = useAuth();
@@ -1281,6 +1282,7 @@ export function AdminDashboard({ onLogout }) {
     { id: 'slots', label: 'Slots' },
     { id: 'contacts', label: 'Messages' },
     { id: 'admins', label: 'Admins' },
+    { id: 'auditlogs', label: 'Audit Logs' },
   ];
 
   return (
@@ -1336,7 +1338,7 @@ export function AdminDashboard({ onLogout }) {
             </span>
             <span style={{ color: 'rgba(241, 163, 42, 0.4)', fontSize: '0.9rem' }} className="hide-on-mobile">•</span>
             <span style={{ color: 'var(--color-primary)', fontSize: '0.9rem', fontWeight: 600, textTransform: 'capitalize' }} className="hide-on-mobile">
-              {activeTab === 'chataudit' ? 'Chat Audit' : (activeTab === 'classes' ? 'Class Tracking' : activeTab)}
+              {activeTab === 'chataudit' ? 'Chat Audit' : (activeTab === 'classes' ? 'Class Tracking' : (activeTab === 'auditlogs' ? 'Audit Logs' : activeTab))}
             </span>
           </button>
         </div>
@@ -5798,6 +5800,9 @@ export function AdminDashboard({ onLogout }) {
             </div>
           </div>
         )}
+
+        {/* Enterprise Audit Trail Tab */}
+        {activeTab === 'auditlogs' && <AuditLogsTab />}
       </div>
 
             {/* Change / Reset Admin Password Modal */}

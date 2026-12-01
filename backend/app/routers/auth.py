@@ -7,6 +7,7 @@ from app.database import get_db
 from app.models import LoginRequest, Token, UserResponse, ChangePasswordRequest
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.dependencies import get_current_user
+from app.core.tenant import sanitize_tenant_slug, DEFAULT_TENANT_ID
 from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
@@ -57,6 +58,7 @@ async def _resolve_user_response(db, user: dict) -> UserResponse:
         username=user.get("username", ""),
         email=user.get("email", ""),
         role=role,
+        tenant_id=sanitize_tenant_slug(user.get("tenant_id")),
         is_system_admin=is_sys_admin,
         status=user.get("status", "active"),
         first_login=first_login,
@@ -159,6 +161,24 @@ async def login(data: LoginRequest, request: Request):
         )
 
 
+    user_tenant_id = sanitize_tenant_slug(user.get("tenant_id"))
+    if user_tenant_id != DEFAULT_TENANT_ID and not (
+        user.get("is_system_admin") is True
+        or user.get("username", "").strip().lower() == settings.ADMIN_USERNAME.strip().lower()
+    ):
+        tenant_doc = await db.tenants.find_one({"slug": user_tenant_id})
+        if tenant_doc and tenant_doc.get("status", "active") != "active":
+            await log_audit_event(
+                db, action="auth.login_blocked", resource_type="user",
+                resource_id=str(user["_id"]), actor=user,
+                details={"reason": "tenant_suspended", "tenant_id": user_tenant_id},
+                request=request, status="failure",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This academy workspace is currently suspended. Contact Emam Super Admin."
+            )
+
     # Enforce single-device active session for students
     update_fields = {"last_login_at": datetime.now(timezone.utc)}
     session_id = uuid.uuid4().hex
@@ -173,7 +193,8 @@ async def login(data: LoginRequest, request: Request):
     token_data = {
         "sub": str(user["_id"]),
         "role": user.get("role", "student"),
-        "email": user.get("email", "")
+        "email": user.get("email", ""),
+        "tenant_id": user_tenant_id,
     }
     if user.get("role") == "student":
         token_data["sid"] = session_id

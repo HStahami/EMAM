@@ -7,6 +7,13 @@ from typing import Optional, List
 from app.database import get_db
 from app.core.dependencies import get_current_user, require_admin, require_roles
 from app.core.security import hash_password
+from app.core.tenant import (
+    resolve_public_tenant_id,
+    resolve_user_tenant_id,
+    resolve_optional_tenant_id,
+    tenant_scope_query,
+    assert_doc_in_tenant,
+)
 from app.models import FacultyApplicationCreate, FacultyApplicationCancelRequest, InstructorDeactivateRequest
 from app.services.storage_service import upload_media_file
 from app.services.credential_service import generate_secure_temporary_password, send_instructor_credentials
@@ -54,22 +61,23 @@ def _format_instructor(doc: dict) -> dict:
 
 
 @router.get("/", summary="Get all instructors with slot and student info (Public)")
-async def get_all_instructors():
+async def get_all_instructors(request: Request):
     db = get_db()
     if db is None:
         return []
     try:
+        tenant_id = resolve_optional_tenant_id(request)
         instructors = []
-        async for doc in db.instructors.find():
+        async for doc in db.instructors.find(tenant_scope_query(tenant_id)):
             inst = _format_instructor(doc)
             # Fetch students assigned to this instructor
             students = []
-            query = {
+            query = tenant_scope_query(tenant_id, {
                 "$or": [
                     {"instructor": inst["name"]},
                     {"instructor_id": ObjectId(inst["id"])}
                 ]
-            }
+            })
             async for s in db.students.find(query):
                 students.append({
                     "student_id": str(s["_id"]),
@@ -384,6 +392,7 @@ async def get_my_classes(current_user: dict = Depends(get_current_user)):
 
 @router.post("/", summary="Add a new instructor (Admin Only)")
 async def add_instructor(
+    request: Request,
     name: str = Form(...),
     email: str = Form(...),
     about: Optional[str] = Form(""),
@@ -392,6 +401,7 @@ async def add_instructor(
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     email_clean = email.strip().lower()
 
     if not email_clean or "@" not in email_clean:
@@ -441,6 +451,7 @@ async def add_instructor(
             "email": email_clean,
             "password_hash": pwd_hash,
             "role": "instructor",
+            "tenant_id": tenant_id,
             "status": "active",
             "first_login": True,
             "profile_completed": True,
@@ -452,6 +463,7 @@ async def add_instructor(
 
         # 6. Save instructor profile linked to user_id
         doc = {
+            "tenant_id": tenant_id,
             "user_id": user_id,
             "name": name.strip(),
             "email": email_clean,
@@ -496,6 +508,7 @@ async def add_instructor(
 @router.put("/{instructor_id}", summary="Update an instructor (Admin Only)")
 async def update_instructor(
     instructor_id: str,
+    request: Request,
     name: str = Form(...),
     email: Optional[str] = Form(None),
     about: Optional[str] = Form(""),
@@ -506,9 +519,9 @@ async def update_instructor(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.instructors.find_one({"_id": ObjectId(instructor_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Instructor not found")
+        assert_doc_in_tenant(existing, tenant_id, "Instructor")
 
         email_clean = email.strip().lower() if email else existing.get("email")
 
@@ -565,9 +578,9 @@ async def deactivate_instructor(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.instructors.find_one({"_id": ObjectId(instructor_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Instructor not found")
+        assert_doc_in_tenant(existing, tenant_id, "Instructor")
 
         reason = (data.reason.strip() if data and data.reason and data.reason.strip() else "Administrative restructuring or schedule adjustment")
         now = datetime.now(timezone.utc)
@@ -638,9 +651,9 @@ async def reactivate_instructor(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.instructors.find_one({"_id": ObjectId(instructor_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Instructor not found")
+        assert_doc_in_tenant(existing, tenant_id, "Instructor")
 
         now = datetime.now(timezone.utc)
 
@@ -711,9 +724,9 @@ async def delete_instructor(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.instructors.find_one({"_id": ObjectId(instructor_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Instructor not found")
+        assert_doc_in_tenant(existing, tenant_id, "Instructor")
 
         # Remove linked user account
         user_id = existing.get("user_id")
@@ -742,13 +755,14 @@ async def delete_instructor(
 @router.post("/{instructor_id}/resend-credentials", summary="Resend login credentials to instructor (Admin Only)")
 async def resend_instructor_credentials_api(
     instructor_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.instructors.find_one({"_id": ObjectId(instructor_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Instructor not found")
+        assert_doc_in_tenant(existing, tenant_id, "Instructor")
 
         email = existing.get("email")
         if not email:
@@ -792,6 +806,7 @@ async def resend_instructor_credentials_api(
                 "email": email_clean,
                 "password_hash": pwd_hash,
                 "role": "instructor",
+                "tenant_id": doc_tenant_id,
                 "status": "active",
                 "first_login": True,
                 "profile_completed": True,
@@ -914,12 +929,12 @@ async def submit_faculty_application(request: Request):
         clean_phone = "Not provided"
 
     full_name = f"{clean_first_name} {clean_last_name}".strip()
+    tenant_id = resolve_public_tenant_id(request)
 
     # 3. If an active pending application exists, update it with newly submitted details & CV
-    existing_pending = await db.faculty_applications.find_one({
-        "email": clean_email,
-        "status": "Pending"
-    })
+    existing_pending = await db.faculty_applications.find_one(
+        tenant_scope_query(tenant_id, {"email": clean_email, "status": "Pending"})
+    )
     if existing_pending:
         update_data = {
             "first_name": clean_first_name,
@@ -943,6 +958,7 @@ async def submit_faculty_application(request: Request):
         is_update = True
     else:
         doc = {
+            "tenant_id": tenant_id,
             "first_name": clean_first_name,
             "last_name": clean_last_name,
             "name": full_name,
@@ -975,9 +991,9 @@ async def submit_faculty_application(request: Request):
     except Exception as mail_err:
         print(f"[FACULTY APPLICATION EMAIL ERROR]: {mail_err}")
 
-    # 6. In-App Notification for Super Admin
+    # 6. In-App Notification for Super Admin of this tenant
     try:
-        admin_cursor = db.users.find({"role": "admin"})
+        admin_cursor = db.users.find(tenant_scope_query(tenant_id, {"role": "admin"}))
         async for admin in admin_cursor:
             await create_notification(
                 db=db,
@@ -998,13 +1014,14 @@ async def submit_faculty_application(request: Request):
 
 
 @router.get("/applications", summary="Get all faculty applications (Admin Only)")
-async def get_all_faculty_applications(admin_user: dict = Depends(require_admin)):
+async def get_all_faculty_applications(request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     if db is None:
         return []
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         apps = []
-        async for doc in db.faculty_applications.find().sort("created_at", -1):
+        async for doc in db.faculty_applications.find(tenant_scope_query(tenant_id)).sort("created_at", -1):
             doc["id"] = str(doc["_id"])
             doc["_id"] = str(doc["_id"])
             apps.append(doc)
@@ -1021,9 +1038,10 @@ async def approve_faculty_application(app_id: str, request: Request, admin_user:
         raise HTTPException(status_code=503, detail="Database unavailable.")
 
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         app_doc = await db.faculty_applications.find_one({"_id": ObjectId(app_id)})
-        if not app_doc:
-            raise HTTPException(status_code=404, detail="Faculty application not found.")
+        assert_doc_in_tenant(app_doc, tenant_id, "Faculty application")
+        doc_tenant_id = app_doc.get("tenant_id") or tenant_id
 
         if app_doc.get("status") == "Approved":
             return {"message": "Application is already approved.", "already_approved": True}
@@ -1071,6 +1089,7 @@ async def approve_faculty_application(app_id: str, request: Request, admin_user:
                 "email": applicant_email,
                 "password_hash": password_hash,
                 "role": "instructor",
+                "tenant_id": doc_tenant_id,
                 "status": "active",
                 "first_login": True,
                 "profile_completed": True,
@@ -1112,6 +1131,7 @@ async def approve_faculty_application(app_id: str, request: Request, admin_user:
             )
         else:
             res_inst = await db.instructors.insert_one({
+                "tenant_id": doc_tenant_id,
                 "name": applicant_name,
                 "first_name": clean_first_name,
                 "last_name": clean_last_name,
@@ -1209,9 +1229,10 @@ async def cancel_faculty_application(
         raise HTTPException(status_code=503, detail="Database unavailable.")
 
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         app_doc = await db.faculty_applications.find_one({"_id": ObjectId(app_id)})
-        if not app_doc:
-            raise HTTPException(status_code=404, detail="Faculty application not found.")
+        assert_doc_in_tenant(app_doc, tenant_id, "Faculty application")
+        doc_tenant_id = app_doc.get("tenant_id") or tenant_id
 
         reason = (data.reason.strip() if data and data.reason and data.reason.strip() else "Academic prerequisites or current faculty intake quota fulfilled")
         admin_name = admin_user.get("username", "admin")

@@ -1,7 +1,8 @@
 import re
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from app.core.dependencies import require_admin
+from app.core.tenant import resolve_user_tenant_id, tenant_scope_query
 from app.database import get_db
 
 router = APIRouter(prefix="/api/audit-logs", tags=["Audit Logs"])
@@ -10,6 +11,7 @@ router = APIRouter(prefix="/api/audit-logs", tags=["Audit Logs"])
 @router.get("", summary="List immutable audit log records (Admin Only)")
 @router.get("/", summary="List immutable audit log records (Admin Only)")
 async def list_audit_logs(
+    request: Request,
     action: Optional[str] = Query(default=None),
     resource_type: Optional[str] = Query(default=None),
     actor: Optional[str] = Query(default=None),
@@ -24,13 +26,15 @@ async def list_audit_logs(
             detail="Database service unavailable.",
         )
 
-    query: dict = {}
+    tenant_id = resolve_user_tenant_id(admin_user, request)
+    extra: dict = {}
     if action and action.strip():
-        query["action"] = action.strip()
+        extra["action"] = action.strip()
     if resource_type and resource_type.strip():
-        query["resource_type"] = resource_type.strip()
+        extra["resource_type"] = resource_type.strip()
     if actor and actor.strip():
-        query["actor_username"] = {"$regex": re.escape(actor.strip()), "$options": "i"}
+        extra["actor_username"] = {"$regex": re.escape(actor.strip()), "$options": "i"}
+    query = tenant_scope_query(tenant_id, extra)
 
     total = await db.audit_logs.count_documents(query)
     items = []
@@ -50,7 +54,7 @@ async def list_audit_logs(
 
 
 @router.get("/summary", summary="Get audit trail filter metadata and counts (Admin Only)")
-async def get_audit_summary(admin_user: dict = Depends(require_admin)):
+async def get_audit_summary(request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     if db is None:
         raise HTTPException(
@@ -58,9 +62,11 @@ async def get_audit_summary(admin_user: dict = Depends(require_admin)):
             detail="Database service unavailable.",
         )
 
-    total = await db.audit_logs.count_documents({})
-    actions = sorted([a for a in await db.audit_logs.distinct("action") if a])
-    resources = sorted([r for r in await db.audit_logs.distinct("resource_type") if r])
+    tenant_id = resolve_user_tenant_id(admin_user, request)
+    t_query = tenant_scope_query(tenant_id)
+    total = await db.audit_logs.count_documents(t_query)
+    actions = sorted([a for a in await db.audit_logs.distinct("action", t_query) if a])
+    resources = sorted([r for r in await db.audit_logs.distinct("resource_type", t_query) if r])
 
     return {
         "total": total,

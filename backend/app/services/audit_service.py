@@ -2,6 +2,7 @@ from datetime import timezone, datetime
 from typing import Any, Dict, Optional
 from fastapi import Request
 from app.core.rate_limiter import extract_client_ip
+from app.core.tenant import resolve_user_tenant_id
 
 
 async def log_audit_event(
@@ -13,6 +14,7 @@ async def log_audit_event(
     details: Optional[Dict[str, Any]] = None,
     request: Optional[Request] = None,
     status: str = "success",
+    tenant_id: Optional[str] = None,
 ) -> None:
     """
     Appends an immutable audit trail entry to `audit_logs`.
@@ -23,7 +25,9 @@ async def log_audit_event(
 
     try:
         actor_doc = actor or {}
+        effective_tenant = tenant_id or resolve_user_tenant_id(actor_doc or None, request)
         doc = {
+            "tenant_id": effective_tenant,
             "action": action,
             "resource_type": resource_type,
             "resource_id": str(resource_id) if resource_id else None,

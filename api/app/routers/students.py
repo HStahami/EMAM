@@ -1,10 +1,11 @@
 from bson import ObjectId
 from datetime import timezone, datetime
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, HTTPException, Depends, status, Query, Body
+from fastapi import APIRouter, HTTPException, Depends, status, Query, Body, Request
 from app.database import get_db
 from app.models import StudentProfileUpdate
 from app.core.dependencies import get_current_user, require_admin, verify_student_access
+from app.core.tenant import resolve_user_tenant_id, tenant_scope_query, assert_doc_in_tenant
 from app.services.email_service import send_email, send_class_assignment_email
 from app.services.notification_service import create_notification
 from app.services.reporting_service import get_student_progress_summary
@@ -39,6 +40,7 @@ def _clean_doc(doc):
 
 @router.get("/", summary="Get all students (Admin Only)")
 async def get_all_students(
+    request: Request,
     status: Optional[str] = Query(None, description="Filter by status: active, graduated, dropout, or all"),
     admin_user: dict = Depends(require_admin)
 ):
@@ -46,18 +48,19 @@ async def get_all_students(
     if db is None:
         return []
     try:
-        query = {}
+        tenant_id = resolve_user_tenant_id(admin_user, request)
+        extra = {}
         if status:
             s = status.strip().lower()
             if s == "active":
-                query["status"] = {"$nin": ["Graduated", "graduated", "Cancelled", "cancelled", "Dropout", "dropout"]}
+                extra["status"] = {"$nin": ["Graduated", "graduated", "Cancelled", "cancelled", "Dropout", "dropout"]}
             elif s == "graduated":
-                query["status"] = {"$in": ["Graduated", "graduated"]}
+                extra["status"] = {"$in": ["Graduated", "graduated"]}
             elif s in ["dropout", "dropouts", "cancelled", "canceled"]:
-                query["status"] = {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}
+                extra["status"] = {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}
 
         students = []
-        async for doc in db.students.find(query).sort("approved_at", -1):
+        async for doc in db.students.find(tenant_scope_query(tenant_id, extra)).sort("approved_at", -1):
             students.append(_clean_doc(doc))
         return students
     except Exception as e:
@@ -338,6 +341,7 @@ async def assign_slot_instructor(
     student_id: str,
     slot: str,
     instructor: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     """
@@ -349,22 +353,22 @@ async def assign_slot_instructor(
     """
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         student_oid = ObjectId(student_id)
         doc = await db.students.find_one({"_id": student_oid})
-        if not doc:
-            raise HTTPException(status_code=404, detail="Student not found")
+        assert_doc_in_tenant(doc, tenant_id, "Student")
 
         inst_oid = None
         slot_oid = None
 
-        # Relational resolution
-        inst_doc = await db.instructors.find_one({"name": instructor})
+        # Relational resolution (scoped to active tenant)
+        inst_doc = await db.instructors.find_one(tenant_scope_query(tenant_id, {"name": instructor}))
         if inst_doc:
             inst_oid = inst_doc["_id"]
 
         slot_parts = [p.strip() for p in (slot.split("—") if "—" in slot else slot.split("-"))]
         if len(slot_parts) == 2:
-            slot_doc = await db.slots.find_one({"days": slot_parts[0], "time": slot_parts[1]})
+            slot_doc = await db.slots.find_one(tenant_scope_query(tenant_id, {"days": slot_parts[0], "time": slot_parts[1]}))
             if slot_doc:
                 slot_oid = slot_doc["_id"]
 
@@ -397,6 +401,7 @@ async def assign_slot_instructor(
             )
         else:
             await db.enrollments.insert_one({
+                "tenant_id": doc.get("tenant_id") or tenant_id,
                 "student_id": student_oid,
                 "instructor_id": inst_oid,
                 "slot_id": slot_oid,
@@ -439,6 +444,7 @@ async def assign_slot_instructor(
 @router.patch("/{student_id}/cancel", summary="Cancel/Drop an enrolled student's admission (Admin Only)")
 async def cancel_enrolled_student(
     student_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     """
@@ -454,9 +460,9 @@ async def cancel_enrolled_student(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid student ID format.")
 
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     student = await db.students.find_one({"_id": student_oid})
-    if not student:
-        raise HTTPException(status_code=404, detail="Student record not found.")
+    assert_doc_in_tenant(student, tenant_id, "Student record")
 
     # 1. Update Student status
     await db.students.update_one(
@@ -513,6 +519,7 @@ async def cancel_enrolled_student(
 @router.patch("/{student_id}/graduate", summary="Mark an enrolled student as Graduated (Admin Only)")
 async def graduate_enrolled_student(
     student_id: str,
+    request: Request,
     payload: Dict[str, Any] = Body(default_factory=dict),
     admin_user: dict = Depends(require_admin)
 ):
@@ -530,9 +537,9 @@ async def graduate_enrolled_student(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid student ID format.")
 
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     student = await db.students.find_one({"_id": student_oid})
-    if not student:
-        raise HTTPException(status_code=404, detail="Student record not found.")
+    assert_doc_in_tenant(student, tenant_id, "Student record")
 
     grad_date_str = payload.get("graduation_date")
     grad_date = datetime.now(timezone.utc)
@@ -617,6 +624,7 @@ async def graduate_enrolled_student(
 @router.patch("/{student_id}/dropout", summary="Mark an enrolled student as Dropout (Admin Only)")
 async def dropout_enrolled_student(
     student_id: str,
+    request: Request,
     payload: Dict[str, Any] = Body(default_factory=dict),
     admin_user: dict = Depends(require_admin)
 ):
@@ -634,9 +642,9 @@ async def dropout_enrolled_student(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid student ID format.")
 
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     student = await db.students.find_one({"_id": student_oid})
-    if not student:
-        raise HTTPException(status_code=404, detail="Student record not found.")
+    assert_doc_in_tenant(student, tenant_id, "Student record")
 
     drop_date_str = payload.get("dropout_date")
     drop_date = datetime.now(timezone.utc)
@@ -719,6 +727,7 @@ async def dropout_enrolled_student(
 @router.patch("/{student_id}/reactivate", summary="Reactivate a cancelled enrolled student (Admin Only)")
 async def reactivate_enrolled_student(
     student_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     """
@@ -733,9 +742,9 @@ async def reactivate_enrolled_student(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid student ID format.")
 
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     student = await db.students.find_one({"_id": student_oid})
-    if not student:
-        raise HTTPException(status_code=404, detail="Student record not found.")
+    assert_doc_in_tenant(student, tenant_id, "Student record")
 
     # 1. Update Student status
     await db.students.update_one(
@@ -1188,6 +1197,7 @@ async def dismiss_update_request(
 async def admin_update_student(
     student_id: str,
     payload: dict,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     """
@@ -1201,9 +1211,9 @@ async def admin_update_student(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid student ID format.")
 
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     student = await db.students.find_one({"_id": student_oid})
-    if not student:
-        raise HTTPException(status_code=404, detail="Student not found.")
+    assert_doc_in_tenant(student, tenant_id, "Student")
 
     from app.services.email_service import sanitize_text
 
@@ -1269,6 +1279,7 @@ async def admin_update_student(
 @router.post("/{student_id}/resend-credentials", summary="Resend credentials to student (Admin Only)")
 async def resend_student_credentials_api(
     student_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     """
@@ -1277,9 +1288,9 @@ async def resend_student_credentials_api(
     """
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.students.find_one({"_id": ObjectId(student_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Student record not found")
+        assert_doc_in_tenant(existing, tenant_id, "Student record")
 
         email = existing.get("email")
         if not email:

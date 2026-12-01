@@ -14,7 +14,7 @@ from app.database import connect_to_mongo, close_mongo_connection
 from app.core.rate_limiter import RATE_LIMIT_RULES, check_rate_limit, extract_client_ip
 from app.routers import (
     admissions, students, instructors, modules, slots, contact, auth, dashboard,
-    enrollments, tasks, submissions, assessments, attendance, notifications, resources, reports, storage, admins, messages, notes, reschedules, class_sessions, typing, audit, emails
+    enrollments, tasks, submissions, assessments, attendance, notifications, resources, reports, storage, admins, messages, notes, reschedules, class_sessions, typing, audit, emails, tenants
 )
 
 logger = logging.getLogger("emam.api")
@@ -106,7 +106,7 @@ async def normalize_api_path(request: Request, call_next):
         "/modules", "/slots", "/contact", "/enrollments", "/tasks",
         "/submissions", "/assessments", "/attendance", "/notifications",
         "/resources", "/reports", "/storage", "/admins", "/messages", "/notes",
-        "/reschedules", "/class-sessions", "/typing", "/audit-logs", "/emails"
+        "/reschedules", "/class-sessions", "/typing", "/audit-logs", "/emails", "/tenants"
     ]
     if not path.startswith("/api") and any(path.startswith(p) for p in prefixes):
         request.scope["path"] = f"/api{path}"
@@ -214,6 +214,7 @@ app.include_router(class_sessions.router)
 app.include_router(typing.router)
 app.include_router(audit.router)
 app.include_router(emails.router)
+app.include_router(tenants.router)
 
 from fastapi.responses import FileResponse
 

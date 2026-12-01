@@ -1,17 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Plus, Trash2, LogOut, Bell, CheckCircle2, Megaphone, Shield, MessageSquare, Send, RefreshCw, Mail, Award, Search, Key, Hourglass, Users, Trophy, BookOpen, AlertTriangle, Calendar, ArrowRight, X, FileText, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { API_BASE, getAvatarUrl, BACKEND_URL } from '../../api/client';
+import { API_BASE, getAvatarUrl, BACKEND_URL, getActiveTenantSlug, setActiveTenantSlug } from '../../api/client';
 import { inputStyle } from '../../components/common/styles';
 import { notificationsApi, messagesApi, studentsApi, reschedulesApi, classSessionsApi, dashboardApi } from '../../api';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
 import { AuditLogsTab } from '../../components/admin/AuditLogsTab';
 import { EmailLogsTab } from '../../components/admin/EmailLogsTab';
+import { TenantsTab } from '../../components/admin/TenantsTab';
 
 export function AdminDashboard({ onLogout }) {
   const { user: authUser } = useAuth();
   const isCurrentSystemAdmin = authUser?.is_system_admin === true || authUser?.username === 'admin';
   const [activeTab, setActiveTab] = useState('overview');
+  const [activeTenantSlugState, setActiveTenantSlugState] = useState(() => getActiveTenantSlug() || 'emam');
   const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, canceled: 0, total_students: 0, total_instructors: 0, total_modules: 0, graduated_students: 0, dropout_students: 0 });
   const [admissions, setAdmissions] = useState([]);
   const [students, setStudents] = useState([]);
@@ -402,7 +404,8 @@ export function AdminDashboard({ onLogout }) {
   const token = localStorage.getItem('token') || localStorage.getItem('adminToken');
   const headers = {
     'Authorization': `Bearer ${token}`,
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    ...(activeTenantSlugState && activeTenantSlugState !== 'emam' ? { 'X-Tenant-ID': activeTenantSlugState } : {})
   };
 
   const fetchStats = async () => {
@@ -791,7 +794,7 @@ export function AdminDashboard({ onLogout }) {
     }
 
     return () => clearInterval(notifTimer);
-  }, [activeTab]);
+  }, [activeTab, activeTenantSlugState]);
 
   const handleSendFeeEmail = async (id) => {
     try {
@@ -1285,6 +1288,7 @@ export function AdminDashboard({ onLogout }) {
     { id: 'admins', label: 'Admins' },
     { id: 'auditlogs', label: 'Audit Logs' },
     { id: 'emaillogs', label: 'Email Logs' },
+    ...(isCurrentSystemAdmin ? [{ id: 'tenants', label: 'Tenants' }] : []),
   ];
 
   return (
@@ -1343,6 +1347,29 @@ export function AdminDashboard({ onLogout }) {
               {activeTab === 'chataudit' ? 'Chat Audit' : (activeTab === 'classes' ? 'Class Tracking' : (activeTab === 'auditlogs' ? 'Audit Logs' : (activeTab === 'emaillogs' ? 'Email Logs' : activeTab)))}
             </span>
           </button>
+
+          {isCurrentSystemAdmin && activeTenantSlugState && activeTenantSlugState !== 'emam' && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTenantSlug('emam');
+                setActiveTenantSlugState('emam');
+              }}
+              title="Viewing switched tenant workspace. Click to return to root Emam workspace."
+              style={{
+                padding: '4px 10px',
+                borderRadius: '14px',
+                background: 'rgba(241, 163, 42, 0.16)',
+                border: '1px solid rgba(241, 163, 42, 0.45)',
+                color: 'var(--color-primary)',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Tenant: {activeTenantSlugState} (Reset)
+            </button>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -5808,6 +5835,15 @@ export function AdminDashboard({ onLogout }) {
 
         {/* Enterprise Email Delivery Logs Tab */}
         {activeTab === 'emaillogs' && <EmailLogsTab />}
+
+        {/* Multi-Tenant Management Tab (Root System Admin Only) */}
+        {activeTab === 'tenants' && isCurrentSystemAdmin && (
+          <TenantsTab
+            onTenantSwitch={(slug) => {
+              setActiveTenantSlugState(slug);
+            }}
+          />
+        )}
       </div>
 
             {/* Change / Reset Admin Password Modal */}

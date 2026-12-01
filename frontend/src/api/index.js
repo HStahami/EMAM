@@ -885,3 +885,53 @@ export const emailsApi = {
   },
 };
 
+// Multi-Tenant Management API
+export const tenantsApi = {
+  getCurrent: async () => {
+    const res = await apiClient("/tenants/current");
+    if (!res.ok) throw new Error("Failed to load active tenant");
+    return res.json();
+  },
+  getAll: async () => {
+    const res = await apiClient("/tenants/");
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Failed to load tenants" }));
+      throw new Error(err.detail || "Failed to load tenants");
+    }
+    return res.json();
+  },
+  create: async (payload) => {
+    const res = await apiClient("/tenants/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Failed to provision tenant" }));
+      throw new Error(err.detail || "Failed to provision tenant");
+    }
+    return res.json();
+  },
+  update: async (slug, payload) => {
+    const res = await apiClient(`/tenants/${slug}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Failed to update tenant" }));
+      throw new Error(err.detail || "Failed to update tenant");
+    }
+    return res.json();
+  },
+  updateStatus: async (slug, status) => {
+    const res = await apiClient(`/tenants/${slug}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Failed to update tenant status" }));
+      throw new Error(err.detail || "Failed to update tenant status");
+    }
+    return res.json();
+  },
+};
+

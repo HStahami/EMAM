@@ -70,6 +70,7 @@ class UserResponse(BaseModel):
     username: str
     email: str
     role: str
+    tenant_id: str = "emam"
     is_system_admin: Optional[bool] = False
     status: str = "active"
     first_login: bool = False
@@ -292,3 +293,27 @@ class ResourceResponse(BaseModel):
     storage_provider: str
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+
+
+# --- Multi-Tenant Academy Models ---
+class TenantCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    slug: str = Field(..., min_length=3, max_length=50)
+    contact_email: EmailStr
+    plan: str = "standard"  # starter, standard, enterprise
+    max_students: int = 250
+    max_instructors: int = 25
+    admin_username: Optional[str] = None
+    admin_password: Optional[str] = None
+
+
+class TenantUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=100)
+    contact_email: Optional[EmailStr] = None
+    plan: Optional[str] = None
+    max_students: Optional[int] = None
+    max_instructors: Optional[int] = None
+
+
+class TenantStatusUpdate(BaseModel):
+    status: str  # active | suspended

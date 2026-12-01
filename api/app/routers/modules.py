@@ -1,22 +1,24 @@
 from bson import ObjectId
 from datetime import timezone, datetime
 from typing import Optional
-from fastapi import APIRouter, HTTPException, File, UploadFile, Form, Depends
+from fastapi import APIRouter, HTTPException, File, UploadFile, Form, Depends, Request
 from app.database import get_db
 from app.core.dependencies import require_admin
+from app.core.tenant import resolve_public_tenant_id, resolve_user_tenant_id, tenant_scope_query, assert_doc_in_tenant
 from app.services.storage_service import upload_media_file
 
 router = APIRouter(prefix="/api/modules", tags=["Modules"])
 
 
 @router.get("/", summary="Get all modules sorted by display order (Public)")
-async def get_all_modules():
+async def get_all_modules(request: Request):
     db = get_db()
     if db is None:
         return []
     try:
+        tenant_id = resolve_public_tenant_id(request)
         modules = []
-        async for doc in db.modules.find().sort([("order", 1), ("created_at", 1)]):
+        async for doc in db.modules.find(tenant_scope_query(tenant_id)).sort([("order", 1), ("created_at", 1)]):
             doc["_id"] = str(doc["_id"])
             doc["id"] = doc["_id"]
             name_val = doc.get("name") or doc.get("title") or "Module"
@@ -39,6 +41,7 @@ async def get_all_modules():
 
 @router.post("/", summary="Create a new module (Admin Only)")
 async def create_module(
+    request: Request,
     name: str = Form(...),
     description: Optional[str] = Form(""),
     order: Optional[int] = Form(1),
@@ -46,6 +49,7 @@ async def create_module(
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
+    tenant_id = resolve_user_tenant_id(admin_user, request)
     image_url = None
 
     if image and image.filename:
@@ -54,6 +58,7 @@ async def create_module(
     try:
         name_clean = name.strip() if name else "Module"
         doc = {
+            "tenant_id": tenant_id,
             "name": name_clean,
             "title": name_clean,
             "description": description or "",
@@ -72,6 +77,7 @@ async def create_module(
 @router.put("/{module_id}", summary="Update a module (Admin Only)")
 async def update_module(
     module_id: str,
+    request: Request,
     name: str = Form(...),
     description: Optional[str] = Form(""),
     order: Optional[int] = Form(1),
@@ -81,9 +87,9 @@ async def update_module(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.modules.find_one({"_id": ObjectId(module_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Module not found")
+        assert_doc_in_tenant(existing, tenant_id, "Module")
 
         name_clean = name.strip() if name else "Module"
         update_data = {
@@ -110,10 +116,14 @@ async def update_module(
 @router.delete("/{module_id}", summary="Delete a module (Admin Only)")
 async def delete_module(
     module_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
+        existing = await db.modules.find_one({"_id": ObjectId(module_id)})
+        assert_doc_in_tenant(existing, tenant_id, "Module")
         result = await db.modules.delete_one({"_id": ObjectId(module_id)})
         if result.deleted_count == 0:
             raise HTTPException(status_code=404, detail="Module not found")

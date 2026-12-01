@@ -1,25 +1,25 @@
 from bson import ObjectId
 from datetime import timezone, datetime
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Form, Depends
+from fastapi import APIRouter, HTTPException, Form, Depends, Request
 from app.database import get_db
 from app.core.dependencies import require_admin, require_roles
+from app.core.tenant import resolve_public_tenant_id, resolve_user_tenant_id, tenant_scope_query, assert_doc_in_tenant
 
 router = APIRouter(prefix="/api/slots", tags=["Slots"])
 
 
 @router.get("/", summary="Get all class slots (Public)")
-async def get_all_slots(status: Optional[str] = None):
+async def get_all_slots(request: Request, status: Optional[str] = None):
     db = get_db()
     if db is None:
         return []
     try:
+        tenant_id = resolve_public_tenant_id(request)
         slots = []
-        query = {}
-        if status:
-            query["status"] = status
+        extra = {"status": status} if status else {}
 
-        async for doc in db.slots.find(query).sort("created_at", 1):
+        async for doc in db.slots.find(tenant_scope_query(tenant_id, extra)).sort("created_at", 1):
             doc["_id"] = str(doc["_id"])
             doc["id"] = doc["_id"]
             if "status" not in doc:
@@ -35,6 +35,7 @@ async def get_all_slots(status: Optional[str] = None):
 
 @router.post("/", summary="Create a new class slot (Admin Only)")
 async def create_slot(
+    request: Request,
     days: str = Form(...),
     time: str = Form(...),
     status: Optional[str] = Form("Active"),
@@ -42,7 +43,9 @@ async def create_slot(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         doc = {
+            "tenant_id": tenant_id,
             "days": days.strip(),
             "time": time.strip(),
             "status": status if status in ["Active", "Inactive"] else "Active",
@@ -58,6 +61,7 @@ async def create_slot(
 @router.put("/{slot_id}", summary="Update a class slot (Admin Only)")
 async def update_slot(
     slot_id: str,
+    request: Request,
     days: str = Form(...),
     time: str = Form(...),
     status: Optional[str] = Form("Active"),
@@ -65,9 +69,9 @@ async def update_slot(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         existing = await db.slots.find_one({"_id": ObjectId(slot_id)})
-        if not existing:
-            raise HTTPException(status_code=404, detail="Slot not found")
+        assert_doc_in_tenant(existing, tenant_id, "Slot")
 
         update_data = {
             "days": days.strip(),
@@ -88,10 +92,14 @@ async def update_slot(
 @router.delete("/{slot_id}", summary="Delete a class slot (Admin Only)")
 async def delete_slot(
     slot_id: str,
+    request: Request,
     admin_user: dict = Depends(require_admin)
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
+        existing = await db.slots.find_one({"_id": ObjectId(slot_id)})
+        assert_doc_in_tenant(existing, tenant_id, "Slot")
         result = await db.slots.delete_one({"_id": ObjectId(slot_id)})
         if result.deleted_count == 0:
             raise HTTPException(status_code=404, detail="Slot not found")

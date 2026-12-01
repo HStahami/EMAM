@@ -8,6 +8,7 @@ from app.config import settings
 from app.database import get_db
 from app.core.dependencies import require_admin, require_system_admin, is_system_admin_user
 from app.core.security import hash_password
+from app.core.tenant import resolve_user_tenant_id, tenant_scope_query
 from app.services.notification_service import create_notification
 from app.services.audit_service import log_audit_event
 
@@ -57,10 +58,11 @@ def _clean_admin_doc(doc: dict) -> dict:
 @router.get("", summary="List all administrator accounts (Admin Only)")
 @router.get("/", summary="List all administrator accounts (Admin Only)")
 async def list_admins(
+    request: Request,
     current_admin: dict = Depends(require_admin)
 ):
     """
-    Retrieves all administrator user accounts from the database.
+    Retrieves administrator user accounts scoped to the active tenant.
     Password hashes are stripped for security.
     """
     db = get_db()
@@ -70,8 +72,9 @@ async def list_admins(
             detail="Database service unavailable."
         )
 
+    tenant_id = resolve_user_tenant_id(current_admin, request)
     admins = []
-    async for doc in db.users.find({"role": "admin"}).sort("created_at", -1):
+    async for doc in db.users.find(tenant_scope_query(tenant_id, {"role": "admin"})).sort("created_at", -1):
         admins.append(_clean_admin_doc(doc))
 
     return admins
@@ -132,12 +135,14 @@ async def create_admin_account(
     hashed_pw = hash_password(req.password)
     now = datetime.now(timezone.utc)
 
+    tenant_id = resolve_user_tenant_id(current_admin, request)
     admin_doc = {
         "username": clean_username,
         "email": clean_email,
         "full_name": clean_full_name,
         "password_hash": hashed_pw,
         "role": "admin",
+        "tenant_id": tenant_id,
         "is_system_admin": False,
         "status": "active",
         "is_active": True,

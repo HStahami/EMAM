@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.database import get_db
 from app.core.security import decode_access_token
+from app.core.tenant import sanitize_tenant_slug, DEFAULT_TENANT_ID
 
 security = HTTPBearer(auto_error=False)
 
@@ -77,6 +78,17 @@ async def get_current_user(
     sanitized_user = {k: v for k, v in user.items() if k != "password_hash"}
     sanitized_user["id"] = str(user["_id"])
     sanitized_user["_id"] = user["_id"]
+    tenant_id = sanitize_tenant_slug(user.get("tenant_id"))
+    sanitized_user["tenant_id"] = tenant_id
+
+    if tenant_id != DEFAULT_TENANT_ID and not is_system_admin_user(sanitized_user):
+        tenant_doc = await db.tenants.find_one({"slug": tenant_id})
+        if tenant_doc and tenant_doc.get("status", "active") != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This academy workspace is currently suspended. Contact Emam Super Admin."
+            )
+
     return sanitized_user
 
 

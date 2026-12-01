@@ -1,14 +1,15 @@
 from datetime import datetime, timezone
 from bson import ObjectId
 from app.database import get_db
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from app.core.dependencies import require_admin
+from app.core.tenant import resolve_user_tenant_id, tenant_scope_query
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 
 
 @router.get("/stats", summary="Get dashboard summary stats (Admin Only)")
-async def get_dashboard_stats(admin_user: dict = Depends(require_admin)):
+async def get_dashboard_stats(request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     if db is None:
         return {
@@ -17,20 +18,21 @@ async def get_dashboard_stats(admin_user: dict = Depends(require_admin)):
             "total_modules": 0, "total_slots": 0
         }
     try:
-        total = await db.admissions.count_documents({})
-        pending = await db.admissions.count_documents({"status": "Pending"})
-        approved = await db.admissions.count_documents({"status": "Approved"})
-        canceled = await db.admissions.count_documents({"status": "Canceled"})
-        total_students = await db.students.count_documents({})
-        graduated_students = await db.students.count_documents({"status": {"$in": ["Graduated", "graduated"]}})
-        dropout_students = await db.students.count_documents({"status": {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}})
-        active_students = await db.students.count_documents({"status": {"$nin": ["Graduated", "graduated", "Cancelled", "cancelled", "Dropout", "dropout"]}})
+        tenant_id = resolve_user_tenant_id(admin_user, request)
+        total = await db.admissions.count_documents(tenant_scope_query(tenant_id))
+        pending = await db.admissions.count_documents(tenant_scope_query(tenant_id, {"status": "Pending"}))
+        approved = await db.admissions.count_documents(tenant_scope_query(tenant_id, {"status": "Approved"}))
+        canceled = await db.admissions.count_documents(tenant_scope_query(tenant_id, {"status": "Canceled"}))
+        total_students = await db.students.count_documents(tenant_scope_query(tenant_id))
+        graduated_students = await db.students.count_documents(tenant_scope_query(tenant_id, {"status": {"$in": ["Graduated", "graduated"]}}))
+        dropout_students = await db.students.count_documents(tenant_scope_query(tenant_id, {"status": {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}}))
+        active_students = await db.students.count_documents(tenant_scope_query(tenant_id, {"status": {"$nin": ["Graduated", "graduated", "Cancelled", "cancelled", "Dropout", "dropout"]}}))
         canceled_students = dropout_students
 
-        total_instructors = await db.instructors.count_documents({})
-        active_instructors = await db.instructors.count_documents({"is_active": {"$ne": False}})
-        total_modules = await db.modules.count_documents({})
-        total_slots = await db.slots.count_documents({})
+        total_instructors = await db.instructors.count_documents(tenant_scope_query(tenant_id))
+        active_instructors = await db.instructors.count_documents(tenant_scope_query(tenant_id, {"is_active": {"$ne": False}}))
+        total_modules = await db.modules.count_documents(tenant_scope_query(tenant_id))
+        total_slots = await db.slots.count_documents(tenant_scope_query(tenant_id))
         return {
             "total": total,
             "pending": pending,
@@ -57,7 +59,7 @@ async def get_dashboard_stats(admin_user: dict = Depends(require_admin)):
 
 
 @router.get("/overview-analytics", summary="Get complete live overview analytics for admin dashboard")
-async def get_overview_analytics(admin_user: dict = Depends(require_admin)):
+async def get_overview_analytics(request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     if db is None:
         return {
@@ -73,11 +75,12 @@ async def get_overview_analytics(admin_user: dict = Depends(require_admin)):
             "recent_reschedules": []
         }
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         # 1. Lifecycle Stats for Bar & Donut Charts
-        total_students = await db.students.count_documents({})
-        graduated_students = await db.students.count_documents({"status": {"$in": ["Graduated", "graduated"]}})
-        dropout_students = await db.students.count_documents({"status": {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}})
-        active_students = await db.students.count_documents({"status": {"$nin": ["Graduated", "graduated", "Cancelled", "cancelled", "Dropout", "dropout"]}})
+        total_students = await db.students.count_documents(tenant_scope_query(tenant_id))
+        graduated_students = await db.students.count_documents(tenant_scope_query(tenant_id, {"status": {"$in": ["Graduated", "graduated"]}}))
+        dropout_students = await db.students.count_documents(tenant_scope_query(tenant_id, {"status": {"$in": ["Cancelled", "cancelled", "Dropout", "dropout"]}}))
+        active_students = await db.students.count_documents(tenant_scope_query(tenant_id, {"status": {"$nin": ["Graduated", "graduated", "Cancelled", "cancelled", "Dropout", "dropout"]}}))
         
         active_pct = round((active_students / total_students * 100), 1) if total_students > 0 else 0.0
         dropout_pct = round((dropout_students / total_students * 100), 1) if total_students > 0 else 0.0
@@ -95,7 +98,7 @@ async def get_overview_analytics(admin_user: dict = Depends(require_admin)):
 
         # 2. Pending Admissions (Card 1)
         pending_admissions = []
-        async for a in db.admissions.find({"status": {"$in": ["Pending", "Fee Email Sent"]}}).sort("created_at", -1).limit(3):
+        async for a in db.admissions.find(tenant_scope_query(tenant_id, {"status": {"$in": ["Pending", "Fee Email Sent"]}})).sort("created_at", -1).limit(3):
             fn = a.get("first_name", "") or ""
             ln = a.get("last_name", "") or ""
             name = f"{fn} {ln}".strip() or a.get("name") or "Applicant"
@@ -115,7 +118,7 @@ async def get_overview_analytics(admin_user: dict = Depends(require_admin)):
 
         # 3. Top Instructors (Card 2)
         instructors_list = []
-        async for inst in db.instructors.find({"is_active": {"$ne": False}}):
+        async for inst in db.instructors.find(tenant_scope_query(tenant_id, {"is_active": {"$ne": False}})):
             inst_id = inst["_id"]
             inst_name = inst.get("name", "Instructor")
             clean_name = inst_name.replace("Instructor", "").replace("Ustadh", "").replace("Ust.", "").strip()
@@ -145,9 +148,9 @@ async def get_overview_analytics(admin_user: dict = Depends(require_admin)):
         # 4. Top Performing Students (Card 3) & Students at Risk (Card 5)
         students_evaluated = []
         at_risk_list = []
-        total_tasks_global = await db.tasks.count_documents({})
+        total_tasks_global = await db.tasks.count_documents(tenant_scope_query(tenant_id))
         
-        async for s in db.students.find({"status": {"$nin": ["Cancelled", "cancelled", "Dropout", "dropout"]}}):
+        async for s in db.students.find(tenant_scope_query(tenant_id, {"status": {"$nin": ["Cancelled", "cancelled", "Dropout", "dropout"]}})):
             s_id = s["_id"]
             s_name = s.get("name") or f"{s.get('first_name', '')} {s.get('last_name', '')}".strip() or "Student"
             

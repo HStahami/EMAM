@@ -1,6 +1,22 @@
 export const API_BASE = import.meta.env.VITE_API_BASE || "/api";
 export const BACKEND_URL = API_BASE.startsWith("http") ? API_BASE.replace(/\/api\/?$/, "") : "";
 
+export const getActiveTenantSlug = () => {
+  if (typeof window === "undefined") return "";
+  return (sessionStorage.getItem("emam_active_tenant") || "").trim();
+};
+
+export const setActiveTenantSlug = (slug) => {
+  if (typeof window === "undefined") return;
+  const cleaned = (slug || "").trim().toLowerCase();
+  if (!cleaned || cleaned === "emam") {
+    sessionStorage.removeItem("emam_active_tenant");
+  } else {
+    sessionStorage.setItem("emam_active_tenant", cleaned);
+  }
+  window.dispatchEvent(new CustomEvent("tenant-changed", { detail: { slug: cleaned || "emam" } }));
+};
+
 export const getAvatarUrl = (avatarUrl, name, theme) => {
   const isLight = theme === 'light' || (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light');
   const bg = isLight ? "f5efeb" : "690e1f";
@@ -34,6 +50,11 @@ export const apiClient = async (endpoint, options = {}) => {
 
   if (token && !headers["Authorization"]) {
     headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const activeTenant = getActiveTenantSlug();
+  if (activeTenant && !headers["X-Tenant-ID"]) {
+    headers["X-Tenant-ID"] = activeTenant;
   }
 
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;

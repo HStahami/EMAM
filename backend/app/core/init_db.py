@@ -1,6 +1,7 @@
 from datetime import timezone, datetime
 from app.config import settings
 from app.core.security import hash_password
+from app.core.tenant import DEFAULT_TENANT_ID
 from app.services.credential_service import generate_secure_temporary_password
 
 
@@ -68,6 +69,13 @@ async def init_database(db):
         await db.faculty_applications.create_index("status")
         await db.class_sessions.create_index("instructor_id")
         await db.reschedules.create_index("instructor_id")
+        await db.tenants.create_index("slug", unique=True)
+        for col_name in [
+            "users", "students", "instructors", "admissions", "faculty_applications",
+            "modules", "slots", "enrollments", "tasks", "submissions", "assessments",
+            "attendance", "notifications", "resources", "contact_messages", "audit_logs", "email_logs"
+        ]:
+            await db[col_name].create_index("tenant_id")
     except Exception as e:
         print(f"[INIT DB] Note on index creation: {e}")
 
@@ -200,3 +208,34 @@ async def init_database(db):
                 })
     except Exception as e:
         print(f"[INIT DB] Note on student user linkage & enrollment backfill: {e}")
+
+    # 7. Multi-Tenant Bootstrap & Idempotent Default Tenant Backfill
+    try:
+        now = datetime.now(timezone.utc)
+        existing_root_tenant = await db.tenants.find_one({"slug": DEFAULT_TENANT_ID})
+        if not existing_root_tenant:
+            await db.tenants.insert_one({
+                "name": "Emam Academy",
+                "slug": DEFAULT_TENANT_ID,
+                "contact_email": settings.EMAIL_FROM or "info.emam.uk@gmail.com",
+                "plan": "enterprise",
+                "max_students": 10000,
+                "max_instructors": 500,
+                "status": "active",
+                "is_root": True,
+                "created_at": now,
+                "updated_at": now,
+            })
+
+        for col_name in [
+            "users", "students", "instructors", "admissions", "faculty_applications",
+            "modules", "slots", "enrollments", "tasks", "submissions", "assessments",
+            "attendance", "notifications", "resources", "contact_messages",
+            "audit_logs", "email_logs", "class_sessions", "reschedules"
+        ]:
+            await db[col_name].update_many(
+                {"tenant_id": {"$exists": False}},
+                {"$set": {"tenant_id": DEFAULT_TENANT_ID}},
+            )
+    except Exception as e:
+        print(f"[INIT DB] Note on multi-tenant backfill: {e}")

@@ -6,6 +6,7 @@ from app.database import get_db
 from app.models import AdmissionCreate, FeeStatusUpdate, AdmissionCancelRequest
 from app.core.dependencies import require_admin
 from app.core.security import hash_password
+from app.core.tenant import resolve_public_tenant_id, resolve_user_tenant_id, tenant_scope_query, assert_doc_in_tenant
 from app.services.email_service import (
     send_admission_alert,
     send_email,
@@ -24,8 +25,9 @@ router = APIRouter(prefix="/api/admissions", tags=["Admissions"])
 
 
 @router.post("/", summary="Submit a new admission form (Public)")
-async def submit_admission(data: AdmissionCreate):
+async def submit_admission(data: AdmissionCreate, request: Request):
     db = get_db()
+    tenant_id = resolve_public_tenant_id(request)
 
     # 1. Bot & AI Scraper Defense (Invisible Honeypot Trap)
     if data.bot_field and data.bot_field.strip():
@@ -51,6 +53,7 @@ async def submit_admission(data: AdmissionCreate):
         raise HTTPException(status_code=400, detail="Please enter a valid contact phone number.")
 
     document = {
+        "tenant_id": tenant_id,
         "first_name": clean_first_name,
         "last_name": clean_last_name,
         "email": clean_email,
@@ -88,9 +91,9 @@ async def submit_admission(data: AdmissionCreate):
     )
     await send_whatsapp_admission_alert(student_name, clean_email, clean_phone, form_id)
 
-    # 5. In-App Notification for Admin Users
+    # 5. In-App Notification for Admin Users of this tenant
     try:
-        admin_cursor = db.users.find({"role": "admin"})
+        admin_cursor = db.users.find(tenant_scope_query(tenant_id, {"role": "admin"}))
         async for admin in admin_cursor:
             await create_notification(
                 db=db,
@@ -112,13 +115,14 @@ async def submit_admission(data: AdmissionCreate):
 
 
 @router.get("/", summary="Get all admission forms (Admin Only)")
-async def get_all_admissions(admin_user: dict = Depends(require_admin)):
+async def get_all_admissions(request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     if db is None:
         return []
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         admissions = []
-        async for doc in db.admissions.find().sort("created_at", -1):
+        async for doc in db.admissions.find(tenant_scope_query(tenant_id)).sort("created_at", -1):
             doc["_id"] = str(doc["_id"])
             if "fee_status" not in doc:
                 doc["fee_status"] = "pending"
@@ -145,12 +149,13 @@ async def update_fee_status(
         )
 
     try:
-        result = await db.admissions.update_one(
+        tenant_id = resolve_user_tenant_id(admin_user, request)
+        existing_adm = await db.admissions.find_one({"_id": ObjectId(form_id)})
+        assert_doc_in_tenant(existing_adm, tenant_id, "Admission form")
+        await db.admissions.update_one(
             {"_id": ObjectId(form_id)},
             {"$set": {"fee_status": data.fee_status.lower(), "fee_updated_at": datetime.now(timezone.utc)}}
         )
-        if result.matched_count == 0:
-            raise HTTPException(status_code=404, detail="Admission form not found")
         await log_audit_event(
             db, action="admission.fee_status_updated", resource_type="admission",
             resource_id=form_id, actor=admin_user,
@@ -166,12 +171,12 @@ async def update_fee_status(
 
 
 @router.patch("/{form_id}/send-fee-email", summary="Send fee payment instructions to student (Admin Only)")
-async def send_fee_email(form_id: str, admin_user: dict = Depends(require_admin)):
+async def send_fee_email(form_id: str, request: Request, admin_user: dict = Depends(require_admin)):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         doc = await db.admissions.find_one({"_id": ObjectId(form_id)})
-        if not doc:
-            raise HTTPException(status_code=404, detail="Form not found")
+        assert_doc_in_tenant(doc, tenant_id, "Admission form")
 
         student_name = f"{doc['first_name']} {doc['last_name']}"
         course_name = doc.get("course", "Modern Standard Arabic")
@@ -202,9 +207,10 @@ async def approve_admission(form_id: str, request: Request, admin_user: dict = D
     """
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         doc = await db.admissions.find_one({"_id": ObjectId(form_id)})
-        if not doc:
-            raise HTTPException(status_code=404, detail="Admission form not found")
+        assert_doc_in_tenant(doc, tenant_id, "Admission form")
+        doc_tenant_id = doc.get("tenant_id") or tenant_id
 
         student_name = f"{doc['first_name']} {doc['last_name']}"
         student_email = doc['email'].strip().lower()
@@ -258,6 +264,7 @@ async def approve_admission(form_id: str, request: Request, admin_user: dict = D
                 "email": student_email,
                 "password_hash": password_hash,
                 "role": "student",
+                "tenant_id": doc_tenant_id,
                 "status": "active",
                 "first_login": True,
                 "profile_completed": False,
@@ -271,6 +278,7 @@ async def approve_admission(form_id: str, request: Request, admin_user: dict = D
         # 5. Create Student Record in `students`
         student_doc = {
             **{k: v for k, v in doc.items() if k not in ["_id", "status"]},
+            "tenant_id": doc_tenant_id,
             "admission_id": form_id,
             "student_code": student_code,
             "user_id": user_id,
@@ -343,9 +351,9 @@ async def cancel_admission(
 ):
     db = get_db()
     try:
+        tenant_id = resolve_user_tenant_id(admin_user, request)
         doc = await db.admissions.find_one({"_id": ObjectId(form_id)})
-        if not doc:
-            raise HTTPException(status_code=404, detail="Form not found")
+        assert_doc_in_tenant(doc, tenant_id, "Admission form")
 
         reason = (data.reason.strip() if data and data.reason and data.reason.strip() else "Administrative review / Fee verification pending")
         admin_name = admin_user.get("username", "admin")

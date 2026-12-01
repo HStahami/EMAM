@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     UPSTASH_REDIS_REST_URL: str = os.getenv("UPSTASH_REDIS_REST_URL", "")
     UPSTASH_REDIS_REST_TOKEN: str = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
     RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
+    EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "auto")  # auto | resend | smtp
+    EMAIL_MAX_RETRIES: int = int(os.getenv("EMAIL_MAX_RETRIES", 2))
     RATE_LIMIT_MAX_BUCKETS: int = int(os.getenv("RATE_LIMIT_MAX_BUCKETS", 10000))
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
 
@@ -93,6 +95,8 @@ def validate_production_config(cfg: Settings) -> None:
             print("[SECURITY WARNING] ALLOWED_ORIGINS is not configured in production. Configure explicit frontend origins to lock down CORS.")
         if not cfg.CLOUDINARY_CLOUD_NAME.strip():
             print("[INFRA WARNING] CLOUDINARY_CLOUD_NAME is not configured in production. Ephemeral local uploads will not persist on serverless hosts.")
+        if not cfg.RESEND_API_KEY.strip() and (not cfg.SMTP_USERNAME.strip() or not cfg.SMTP_PASSWORD.strip()):
+            print("[INFRA WARNING] Neither RESEND_API_KEY nor SMTP credentials are configured in production. Emails will run in mock mode.")
     else:
         # Development fallback with warning
         if not jwt_secret or jwt_secret.lower() == "secret":

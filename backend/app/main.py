@@ -14,7 +14,7 @@ from app.database import connect_to_mongo, close_mongo_connection
 from app.core.rate_limiter import RATE_LIMIT_RULES, check_rate_limit, extract_client_ip
 from app.routers import (
     admissions, students, instructors, modules, slots, contact, auth, dashboard,
-    enrollments, tasks, submissions, assessments, attendance, notifications, resources, reports, storage, admins, messages, notes, reschedules, class_sessions, typing, audit
+    enrollments, tasks, submissions, assessments, attendance, notifications, resources, reports, storage, admins, messages, notes, reschedules, class_sessions, typing, audit, emails
 )
 
 logger = logging.getLogger("emam.api")
@@ -106,7 +106,7 @@ async def normalize_api_path(request: Request, call_next):
         "/modules", "/slots", "/contact", "/enrollments", "/tasks",
         "/submissions", "/assessments", "/attendance", "/notifications",
         "/resources", "/reports", "/storage", "/admins", "/messages", "/notes",
-        "/reschedules", "/class-sessions", "/typing", "/audit-logs"
+        "/reschedules", "/class-sessions", "/typing", "/audit-logs", "/emails"
     ]
     if not path.startswith("/api") and any(path.startswith(p) for p in prefixes):
         request.scope["path"] = f"/api{path}"
@@ -213,6 +213,7 @@ app.include_router(reschedules.router)
 app.include_router(class_sessions.router)
 app.include_router(typing.router)
 app.include_router(audit.router)
+app.include_router(emails.router)
 
 from fastapi.responses import FileResponse
 
@@ -235,6 +236,7 @@ async def health_check():
         db_status = "error"
         db_error = str(e)
 
+    from app.services.email_service import get_active_email_provider
     return {
         "status": "ok",
         "database": db_status,
@@ -242,6 +244,7 @@ async def health_check():
         "environment": settings.ENVIRONMENT,
         "mongodb_configured": bool(settings.MONGODB_URI and "localhost" not in settings.MONGODB_URI),
         "rate_limiter": "upstash_redis" if (settings.UPSTASH_REDIS_REST_URL and settings.UPSTASH_REDIS_REST_TOKEN) else "memory",
+        "email_provider": get_active_email_provider(),
         "storage": "cloudinary" if settings.CLOUDINARY_CLOUD_NAME else "local",
     }
 

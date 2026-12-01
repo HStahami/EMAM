@@ -855,3 +855,33 @@ export const auditApi = {
   },
 };
 
+// Enterprise Email Delivery Logs API
+export const emailsApi = {
+  getLogs: async ({ status = "", provider = "", recipient = "", limit = 50, skip = 0 } = {}) => {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (provider) params.set("provider", provider);
+    if (recipient) params.set("recipient", recipient);
+    params.set("limit", String(limit));
+    params.set("skip", String(skip));
+    const res = await apiClient(`/emails/logs?${params.toString()}`);
+    if (!res.ok) throw new Error("Failed to load email delivery logs");
+    return res.json();
+  },
+  getSummary: async () => {
+    const res = await apiClient("/emails/summary");
+    if (!res.ok) throw new Error("Failed to load email delivery summary");
+    return res.json();
+  },
+  retryLog: async (logId) => {
+    const res = await apiClient(`/emails/logs/${logId}/retry`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Failed to retry email" }));
+      throw new Error(err.detail || "Failed to retry email");
+    }
+    return res.json();
+  },
+};
+

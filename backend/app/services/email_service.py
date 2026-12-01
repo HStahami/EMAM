@@ -1,9 +1,18 @@
+import asyncio
+import base64
+from contextvars import ContextVar
+from datetime import datetime, timezone
 import os
-import smtplib
 import re
-from typing import List, Tuple, Optional
+import smtplib
+import time
 from email.message import EmailMessage
+from typing import Any, Callable, Dict, List, Optional, Tuple
+import anyio
+import httpx
 from app.config import settings
+
+_EMAIL_LOG_SINK: ContextVar[Optional[List[Dict[str, Any]]]] = ContextVar("_EMAIL_LOG_SINK", default=None)
 
 EMOJI_PATTERN = re.compile(
     "["
@@ -162,50 +171,296 @@ def create_table_box(rows: List[Tuple[str, str, bool]], border_color: str = "#69
     '''
 
 
-def send_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None) -> bool:
-    """Dispatches email via SMTP server, or falls back safely to console mock in dev."""
+def _find_brand_logo_bytes() -> Optional[bytes]:
+    """Loads the official Emam logo bytes if available on disk."""
+    candidates = [
+        os.path.join(os.path.dirname(__file__), "..", "emam-brand-logo.jpg"),
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "public", "emam-brand-logo.jpg"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                with open(path, "rb") as f:
+                    return f.read()
+            except Exception as img_err:
+                print(f"[EMAIL LOGO WARNING] Could not read brand logo: {img_err}")
+    return None
+
+
+def _is_sensitive_email(subject: str, body: str) -> bool:
+    """Detects credential/password emails so secrets are never persisted in email logs."""
+    combined = f"{subject} {body}".lower()
+    markers = ("temporary password", "login credentials", "portal login credentials", "password:")
+    return any(m in combined for m in markers)
+
+
+async def _insert_email_logs(docs: List[Dict[str, Any]]) -> None:
+    if not docs:
+        return
+    try:
+        from app.database import get_db
+        db = get_db()
+        if db is None:
+            return
+        if len(docs) == 1:
+            await db.email_logs.insert_one(docs[0])
+        else:
+            await db.email_logs.insert_many(docs)
+    except Exception as log_err:
+        print(f"[EMAIL LOG WARNING] Could not persist email log: {log_err}")
+
+
+def _record_email_log(
+    to_email: str,
+    subject: str,
+    body: str,
+    html_body: Optional[str],
+    provider: str,
+    status: str,
+    attempts: int,
+    error: Optional[str] = None,
+    provider_message_id: Optional[str] = None,
+) -> None:
+    is_sensitive = _is_sensitive_email(subject, body)
+    doc: Dict[str, Any] = {
+        "to_email": to_email,
+        "subject": subject,
+        "provider": provider,
+        "status": status,
+        "attempts": attempts,
+        "error": error,
+        "provider_message_id": provider_message_id,
+        "is_sensitive": is_sensitive,
+        "can_retry": (status == "failed") and (not is_sensitive),
+        "created_at": datetime.now(timezone.utc),
+    }
+    if not is_sensitive:
+        doc["retry_payload"] = {
+            "to_email": to_email,
+            "subject": subject,
+            "body": body,
+            "html_body": html_body,
+        }
+
+    sink = _EMAIL_LOG_SINK.get(None)
+    if sink is not None:
+        sink.append(doc)
+        return
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_insert_email_logs([doc]))
+    except RuntimeError:
+        pass
+
+
+def get_active_email_provider() -> str:
+    mode = (getattr(settings, "EMAIL_PROVIDER", "auto") or "auto").strip().lower()
+    has_resend = bool(getattr(settings, "RESEND_API_KEY", "").strip())
+    has_smtp = bool(settings.SMTP_USERNAME and settings.SMTP_PASSWORD)
+
+    if mode == "resend" and has_resend:
+        return "resend"
+    if mode == "smtp" and has_smtp:
+        return "smtp"
+    if has_resend:
+        return "resend"
+    if has_smtp:
+        return "smtp"
+    return "mock"
+
+
+def _send_via_resend(
+    to_email: str,
+    subject: str,
+    body: str,
+    html_body: Optional[str],
+    sender_addr: str,
+) -> Tuple[bool, Optional[str], Optional[str]]:
+    api_key = getattr(settings, "RESEND_API_KEY", "").strip()
+    if not api_key:
+        return False, None, "RESEND_API_KEY not configured"
+
+    payload: Dict[str, Any] = {
+        "from": f"Emam <{sender_addr}>",
+        "to": [to_email],
+        "reply_to": "info.emam.uk@gmail.com",
+        "subject": subject,
+        "text": body,
+    }
+    if html_body:
+        payload["html"] = html_body
+        if "cid:emam_brand_logo" in html_body:
+            logo_bytes = _find_brand_logo_bytes()
+            if logo_bytes:
+                payload["attachments"] = [
+                    {
+                        "filename": "emam-brand-logo.jpg",
+                        "content": base64.b64encode(logo_bytes).decode("ascii"),
+                        "content_id": "emam_brand_logo",
+                    }
+                ]
+
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            resp = client.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+            if 200 <= resp.status_code < 300:
+                data = resp.json() if resp.content else {}
+                return True, data.get("id"), None
+            return False, None, f"Resend HTTP {resp.status_code}: {resp.text[:250]}"
+    except Exception as exc:
+        return False, None, str(exc)
+
+
+def _send_via_smtp(
+    to_email: str,
+    subject: str,
+    body: str,
+    html_body: Optional[str],
+    sender_addr: str,
+) -> Tuple[bool, Optional[str]]:
     if not settings.SMTP_USERNAME or not settings.SMTP_PASSWORD:
-        print(f"\n[MOCK EMAIL] To: {to_email} | Subject: {subject}\n{body}\n")
-        return True
+        return False, "SMTP credentials not configured"
 
     msg = EmailMessage()
     msg.set_content(body)
     if html_body:
         msg.add_alternative(html_body, subtype="html")
-        logo_path = os.path.join(os.path.dirname(__file__), "..", "emam-brand-logo.jpg")
-        if not os.path.exists(logo_path):
-            logo_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "public", "emam-brand-logo.jpg")
-        if os.path.exists(logo_path):
+        img_data = _find_brand_logo_bytes()
+        if img_data:
             try:
-                with open(logo_path, "rb") as f:
-                    img_data = f.read()
-                # Attach inline to HTML part
                 msg.get_payload()[1].add_related(
                     img_data,
                     maintype="image",
                     subtype="jpeg",
-                    cid="<emam_brand_logo>"
+                    cid="<emam_brand_logo>",
                 )
             except Exception as img_err:
                 print(f"[EMAIL LOGO WARNING] Could not attach inline logo: {img_err}")
 
-    msg['Subject'] = subject
-    sender_addr = settings.EMAIL_FROM or settings.SMTP_USERNAME or "info.emam.uk@gmail.com"
-    msg['From'] = f"Emam <{sender_addr}>"
-    msg['Reply-To'] = "info.emam.uk@gmail.com"
-    msg['To'] = to_email
+    msg["Subject"] = subject
+    msg["From"] = f"Emam <{sender_addr}>"
+    msg["Reply-To"] = "info.emam.uk@gmail.com"
+    msg["To"] = to_email
 
+    server = None
     try:
         server = smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT, timeout=8.0)
         server.starttls()
         server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
         server.send_message(msg)
-        server.quit()
-        print(f"Email sent successfully to {to_email}")
+        return True, None
+    except Exception as exc:
+        return False, str(exc)
+    finally:
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                pass
+
+
+def send_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None) -> bool:
+    """
+    Enterprise email dispatcher:
+    1. Prefers Resend transactional API if RESEND_API_KEY is configured.
+    2. Falls back to SMTP with automatic retry and exponential backoff.
+    3. Safely falls back to mock mode in local development when no transport is configured.
+    4. Persists delivery telemetry into `email_logs` (sensitive password emails redacted).
+    """
+    sender_addr = settings.EMAIL_FROM or settings.SMTP_USERNAME or "info.emam.uk@gmail.com"
+    has_resend = bool(getattr(settings, "RESEND_API_KEY", "").strip())
+    has_smtp = bool(settings.SMTP_USERNAME and settings.SMTP_PASSWORD)
+    max_retries = max(1, int(getattr(settings, "EMAIL_MAX_RETRIES", 2)))
+    preferred = (getattr(settings, "EMAIL_PROVIDER", "auto") or "auto").strip().lower()
+
+    if not has_resend and not has_smtp:
+        print(f"\n[MOCK EMAIL] To: {to_email} | Subject: {subject}\n{body}\n")
+        _record_email_log(to_email, subject, body, html_body, provider="mock", status="mocked", attempts=1)
         return True
-    except Exception as e:
-        print(f"ERROR: Failed to send email to {to_email}. Error: {e}")
-        return False
+
+    providers: List[str] = []
+    if preferred == "smtp":
+        if has_smtp:
+            providers.append("smtp")
+        if has_resend:
+            providers.append("resend")
+    else:
+        if has_resend:
+            providers.append("resend")
+        if has_smtp:
+            providers.append("smtp")
+
+    total_attempts = 0
+    last_error: Optional[str] = None
+    used_provider = providers[0]
+
+    for provider in providers:
+        used_provider = provider
+        for attempt in range(max_retries):
+            total_attempts += 1
+            if provider == "resend":
+                ok, msg_id, err = _send_via_resend(to_email, subject, body, html_body, sender_addr)
+            else:
+                ok, err = _send_via_smtp(to_email, subject, body, html_body, sender_addr)
+                msg_id = None
+
+            if ok:
+                print(f"Email sent successfully to {to_email} via {provider}")
+                _record_email_log(
+                    to_email, subject, body, html_body,
+                    provider=provider, status="sent", attempts=total_attempts,
+                    provider_message_id=msg_id,
+                )
+                return True
+
+            last_error = err
+            if attempt + 1 < max_retries:
+                time.sleep(0.5 * (attempt + 1))
+
+    print(f"ERROR: Failed to send email to {to_email}. Error: {last_error}")
+    _record_email_log(
+        to_email, subject, body, html_body,
+        provider=used_provider, status="failed", attempts=total_attempts,
+        error=last_error,
+    )
+    return False
+
+
+async def dispatch_emails_concurrently(*calls: Tuple[Callable[..., Any], tuple, dict]) -> List[Any]:
+    """
+    Executes multiple synchronous email functions concurrently in worker threads
+    and persists collected `email_logs` in a single batch on the main event loop.
+    """
+    if not calls:
+        return []
+
+    sink: List[Dict[str, Any]] = []
+    token = _EMAIL_LOG_SINK.set(sink)
+
+    async def _run_one(fn: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
+        try:
+            return await anyio.to_thread.run_sync(lambda: fn(*args, **kwargs))
+        except Exception as exc:
+            print(f"[CONCURRENT EMAIL ERROR] {getattr(fn, '__name__', 'email')}: {exc}")
+            return False
+
+    try:
+        results = await asyncio.gather(*[_run_one(fn, args, kwargs) for fn, args, kwargs in calls])
+    finally:
+        _EMAIL_LOG_SINK.reset(token)
+
+    if sink:
+        await _insert_email_logs(sink)
+
+    return list(results)
 
 
 def send_admission_alert(student_name: str, student_email: str, student_phone: str, form_id: str, course_name: str = "Modern Standard Arabic") -> bool:

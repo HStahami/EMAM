@@ -5,7 +5,8 @@ from app.models import ContactCreate
 from app.core.dependencies import require_admin
 from app.services.email_service import (
     send_contact_inquiry_alert,
-    send_contact_acknowledgment_email
+    send_contact_acknowledgment_email,
+    dispatch_emails_concurrently
 )
 
 router = APIRouter(prefix="/api/contact", tags=["Contact"])
@@ -33,19 +34,19 @@ async def submit_contact(data: ContactCreate):
     inquiry_subject = "General Website Inquiry"
 
     try:
-        # 1. Admin Alert Email
-        send_contact_inquiry_alert(
-            sender_name=sender_name,
-            sender_email=sender_email,
-            sender_phone="",
-            inquiry_subject=inquiry_subject,
-            message_text=message_text
-        )
-        # 2. Courtesy Acknowledgment to Visitor
-        send_contact_acknowledgment_email(
-            sender_name=sender_name,
-            sender_email=sender_email,
-            inquiry_subject=inquiry_subject
+        await dispatch_emails_concurrently(
+            (send_contact_inquiry_alert, (), {
+                "sender_name": sender_name,
+                "sender_email": sender_email,
+                "sender_phone": "",
+                "inquiry_subject": inquiry_subject,
+                "message_text": message_text,
+            }),
+            (send_contact_acknowledgment_email, (), {
+                "sender_name": sender_name,
+                "sender_email": sender_email,
+                "inquiry_subject": inquiry_subject,
+            }),
         )
     except Exception as email_err:
         print(f"[CONTACT EMAIL ERROR]: Failed to dispatch contact emails: {email_err}")

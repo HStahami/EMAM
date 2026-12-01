@@ -11,6 +11,7 @@ from app.services.email_service import (
     send_email,
     send_fee_instructions_email,
     send_admission_cancellation_email,
+    dispatch_emails_concurrently,
     contains_emoji,
     sanitize_text
 )
@@ -80,11 +81,11 @@ async def submit_admission(data: AdmissionCreate):
 
     student_name = f"{clean_first_name} {clean_last_name}"
 
-    # 3. Automated Fee Payment Instructions Email Delivery to Applicant
-    send_fee_instructions_email(student_name, clean_email, form_id, clean_course)
-
-    # 4. Institute Alerts (Email & WhatsApp)
-    send_admission_alert(student_name, clean_email, clean_phone, form_id)
+    # 3 & 4. Concurrent Fee Instructions + Institute Alerts (Email & WhatsApp)
+    await dispatch_emails_concurrently(
+        (send_fee_instructions_email, (student_name, clean_email, form_id, clean_course), {}),
+        (send_admission_alert, (student_name, clean_email, clean_phone, form_id), {}),
+    )
     await send_whatsapp_admission_alert(student_name, clean_email, clean_phone, form_id)
 
     # 5. In-App Notification for Admin Users

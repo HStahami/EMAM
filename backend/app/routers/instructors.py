@@ -16,6 +16,7 @@ from app.services.email_service import (
     send_instructor_cancellation_email,
     send_instructor_deactivation_email,
     send_instructor_reactivation_email,
+    dispatch_emails_concurrently,
     contains_emoji,
     sanitize_text
 )
@@ -965,17 +966,14 @@ async def submit_faculty_application(request: Request):
             print(f"[FACULTY APPLICATION ERROR] DB Insert failed: {e}")
             raise HTTPException(status_code=503, detail="Could not submit application at this time.")
 
-    # 4. Email acknowledgment to applicant
+    # 4 & 5. Concurrent Applicant Acknowledgment + Super Admin Alert
     try:
-        send_instructor_application_ack(full_name, clean_email, app_id, clean_specialization)
-    except Exception as ack_err:
-        print(f"[FACULTY ACK EMAIL ERROR]: {ack_err}")
-
-    # 5. Email alert to Super Admin
-    try:
-        send_instructor_application_alert(full_name, clean_email, clean_phone, app_id, clean_specialization)
-    except Exception as alert_err:
-        print(f"[FACULTY ALERT EMAIL ERROR]: {alert_err}")
+        await dispatch_emails_concurrently(
+            (send_instructor_application_ack, (full_name, clean_email, app_id, clean_specialization), {}),
+            (send_instructor_application_alert, (full_name, clean_email, clean_phone, app_id, clean_specialization), {}),
+        )
+    except Exception as mail_err:
+        print(f"[FACULTY APPLICATION EMAIL ERROR]: {mail_err}")
 
     # 6. In-App Notification for Super Admin
     try:

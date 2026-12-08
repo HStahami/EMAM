@@ -108,7 +108,7 @@ async def submit_admission(data: AdmissionCreate, request: Request):
         print(f"[ADMISSION NOTIFICATION ERROR]: {notif_err}")
 
     return {
-        "message": "Application submitted successfully! Fee payment instructions have been sent to your email.",
+        "message": "Thank you for your registration. You will be contacted shortly.",
         "form_id": form_id
     }
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Send, CheckCircle2, Mail, AlertCircle } from 'lucide-react';
+import { Send, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { admissionsApi } from '../../api';
 import { inputStyle } from '../../components/common/styles';
@@ -18,7 +18,6 @@ export function Admission() {
   });
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [submittedEmail, setSubmittedEmail] = useState('');
   const [success, setSuccess] = useState(false);
 
   const handleChange = (e) => {
@@ -64,7 +63,6 @@ export function Admission() {
         course: formData.course,
         bot_field: formData.bot_field // Honeypot
       });
-      setSubmittedEmail(formData.email.trim().toLowerCase());
       setSuccess(true);
     } catch (err) {
       console.error(err);
@@ -80,7 +78,7 @@ export function Admission() {
       <div className="glass-panel responsive-form-card" style={{ textAlign: 'center', maxWidth: '640px', width: '100%', padding: '2.5rem 2rem' }}>
         <h2 style={{ fontSize: '2.2rem', fontWeight: '700', marginBottom: '0.6rem' }} className="gradient-text">Student Admission</h2>
         <p style={{ color: '#b0c4c6', marginBottom: '2rem', fontSize: '1rem', lineHeight: '1.5' }}>
-          Begin your journey with Emam. Submit your details below to receive instant fee payment instructions.
+          Begin your journey with Emam. Complete the registration form below to apply.
         </p>
 
         {errorMessage && (
@@ -96,26 +94,14 @@ export function Admission() {
               <CheckCircle2 size={36} />
             </div>
 
-            <h3 style={{ color: 'var(--color-white)', fontSize: '1.5rem', marginBottom: '0.75rem' }}>Application Submitted!</h3>
-            
-            <div className="glass-panel" style={{ padding: '1.5rem', textAlign: 'left', margin: '1.5rem 0', background: 'rgba(56, 189, 248, 0.08)', borderLeft: '4px solid #38bdf8' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.6rem', color: 'var(--color-primary)', fontWeight: '600' }}>
-                <Mail size={18} /> Fee Payment Instructions Emailed
-              </div>
-              <p style={{ color: '#cbd5e1', fontSize: '0.92rem', margin: 0, lineHeight: '1.5' }}>
-                We have dispatched the complete bank details, IBAN, Raast ID, and payment verification instructions to <strong style={{ color: 'var(--color-white)' }}>{submittedEmail}</strong>.
-              </p>
-              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginTop: '0.75rem', marginBottom: 0 }}>
-                Please transfer your fee and share the receipt via WhatsApp or reply to the email. Once approved by Admin, your portal login ID and password will be generated automatically.
-              </p>
-            </div>
+            <h3 style={{ color: 'var(--color-white)', fontSize: '1.5rem', marginBottom: '0.75rem' }}>Thank You for Your Registration</h3>
+            <p style={{ color: '#f0ceb3', fontSize: '1rem', lineHeight: '1.6', maxWidth: '460px', margin: '0 auto 2rem auto' }}>
+              Thank you for your registration. You will be contacted shortly.
+            </p>
 
-            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1.5rem', flexWrap: 'wrap' }}>
-              <Link to="/" className="btn-primary" style={{ padding: '10px 24px', textDecoration: 'none' }}>
+            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <Link to="/" className="btn-primary" style={{ padding: '10px 28px', textDecoration: 'none' }}>
                 Back to Home
-              </Link>
-              <Link to="/student/login" className="glass-panel" style={{ padding: '10px 24px', textDecoration: 'none', color: '#e0e0e0' }}>
-                Student Login
               </Link>
             </div>
           </motion.div>

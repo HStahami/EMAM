@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.config import resolve_portal_url, settings
 from app.core.dependencies import require_system_admin
 from app.core.security import hash_password
 from app.core.tenant import DEFAULT_TENANT_ID, is_valid_tenant_slug, resolve_public_tenant_id, tenant_scope_query
@@ -161,7 +162,7 @@ async def create_tenant(
             body_html=f"<p>Assalamu Alaikum wa Rahmatullah,</p><p>Your isolated academy workspace <strong>{req.name.strip()}</strong> has been provisioned on the Emam Multi-Tenant Platform.</p>",
             highlight_box_html=table,
             button_label="Open Admin Portal",
-            button_url="/admin",
+            button_url=resolve_portal_url("/admin", settings),
             sub_note_html="Please log in with your Tenant Admin credentials and change your password promptly.",
         )
         send_email(

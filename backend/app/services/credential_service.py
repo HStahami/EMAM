@@ -1,7 +1,7 @@
 import secrets
 import string
 from typing import Optional
-from app.config import settings
+from app.config import resolve_portal_url, settings
 from app.services.email_service import send_email, build_base_email_html, create_table_box
 
 
@@ -33,7 +33,10 @@ def send_student_credentials(
     Delivers newly provisioned student credentials via email using the institute branded template.
     Plaintext password exists only in-memory for this notification and is never saved in plaintext.
     """
-    target_login_url = login_url or getattr(settings, "STUDENT_PORTAL_URL", "/student/login") or "/student/login"
+    target_login_url = resolve_portal_url(
+        login_url or getattr(settings, "STUDENT_PORTAL_URL", "") or "/student/login",
+        settings,
+    )
     subject = "Your Emam Student Portal Credentials"
 
     body = f"""Dear {student_name},
@@ -103,7 +106,10 @@ def send_instructor_credentials(
     Delivers instructor credentials via email using the institute branded template.
     Plaintext password exists only in-memory for this notification and is never saved in plaintext.
     """
-    target_login_url = login_url or getattr(settings, "INSTRUCTOR_PORTAL_URL", "/instructor/login") or "/instructor/login"
+    target_login_url = resolve_portal_url(
+        login_url or getattr(settings, "INSTRUCTOR_PORTAL_URL", "") or "/instructor/login",
+        settings,
+    )
     subject = "Your Emam Instructor Portal Credentials"
 
     body = f"""Dear {instructor_name},

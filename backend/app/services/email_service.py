@@ -10,7 +10,7 @@ from email.message import EmailMessage
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import anyio
 import httpx
-from app.config import settings
+from app.config import resolve_portal_url, settings
 
 _EMAIL_LOG_SINK: ContextVar[Optional[List[Dict[str, Any]]]] = ContextVar("_EMAIL_LOG_SINK", default=None)
 
@@ -61,22 +61,27 @@ def build_base_email_html(
 ) -> str:
     """
     Renders the unified, professional email template for Emam.
-    Fully compatible with Gmail, Outlook, Apple Mail, mobile & desktop clients.
+    Fully compatible with Gmail, Outlook, Apple Mail, mobile & desktop clients,
+    including dark-mode resilience for Emam burgundy and gold branding.
     """
-    badge_html = f'''<div style="display: inline-block; background-color: rgba(105, 14, 31, 0.08); color: #690e1f; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 4px; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 12px;">{badge_label}</div>''' if badge_label else ""
-    
+    badge_html = (
+        f'''<div style="display: inline-block; background-color: #faf5f0; border: 1px solid #f0ceb3; color: #690e1f; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 4px; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 12px;">{badge_label}</div>'''
+        if badge_label else ""
+    )
+
+    resolved_button_url = resolve_portal_url(button_url, settings) if button_url else ""
     button_markup = ""
-    if button_label and button_url:
+    if button_label and resolved_button_url:
         button_markup = f'''
         <div style="text-align: center; margin: 26px 0 14px 0;">
-          <a href="{button_url}" style="background-color: #690e1f; color: #ffffff !important; text-decoration: none; padding: 13px 32px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(105, 14, 31, 0.25);">{button_label}</a>
+          <a href="{resolved_button_url}" style="background-color: #690e1f; background-image: linear-gradient(135deg, #690e1f 0%, #8b152b 100%); color: #fdfdfd !important; text-decoration: none; padding: 13px 32px; border-radius: 8px; border: 1px solid #f1a32a; font-weight: bold; font-size: 14px; display: inline-block; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(105, 14, 31, 0.25);">{button_label}</a>
         </div>
-        <div style="text-align: center; font-size: 11.5px; color: #94a3b8; margin-bottom: 16px;">
-          Direct Link: <a href="{button_url}" style="color: #690e1f; word-break: break-all;">{button_url}</a>
+        <div style="text-align: center; font-size: 11.5px; color: #6b4e54; margin-bottom: 16px;">
+          Direct Link: <a href="{resolved_button_url}" style="color: #690e1f; word-break: break-all;">{resolved_button_url}</a>
         </div>
         '''
 
-    sub_note_markup = f'''<div style="margin-top: 20px; font-size: 12.5px; color: #64748b; line-height: 1.55; border-top: 1px dashed #e2e8f0; padding-top: 14px;">{sub_note_html}</div>''' if sub_note_html else ""
+    sub_note_markup = f'''<div style="margin-top: 20px; font-size: 12.5px; color: #6b4e54; line-height: 1.55; border-top: 1px dashed #e8d8cd; padding-top: 14px;">{sub_note_html}</div>''' if sub_note_html else ""
 
     official_email = "info.emam.uk@gmail.com"
     official_phone = "+92 317 3141721"
@@ -86,22 +91,30 @@ def build_base_email_html(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>{title}</title>
+  <style>
+    :root {{
+      color-scheme: light only;
+      supported-color-schemes: light only;
+    }}
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #334155; -webkit-font-smoothing: antialiased;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 32px 12px;">
+<body style="margin: 0; padding: 0; background-color: #faf5f0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #220d12; -webkit-font-smoothing: antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #faf5f0; padding: 32px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #fdfdfd; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(44, 5, 13, 0.08); border: 1px solid #e8d8cd;">
           
-          <!-- BRAND HEADER -->
+          <!-- BRAND HEADER (linear-gradient prevents Gmail iOS Dark Mode inversion) -->
           <tr>
-            <td style="background-color: #690e1f; padding: 24px 24px 20px 24px; text-align: center; border-bottom: 3px solid #f1a32a;">
+            <td style="background-color: #690e1f; background-image: linear-gradient(135deg, #2c050d 0%, #690e1f 65%, #8b152b 100%); padding: 24px 24px 20px 24px; text-align: center; border-bottom: 3px solid #f1a32a;">
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 auto; text-align: center;">
                 <tr>
                   <td align="center">
                     <img src="cid:emam_brand_logo" alt="Emam Logo" width="54" height="54" style="display: block; border-radius: 12px; margin: 0 auto 8px auto; border: 1.5px solid #f1a32a;" />
-                    <div style="font-size: 24px; font-weight: 800; color: #ffffff; letter-spacing: 2px; text-transform: uppercase; line-height: 1.2;">Emam</div>
+                    <div style="font-size: 24px; font-weight: 800; color: #f1a32a; letter-spacing: 2px; text-transform: uppercase; line-height: 1.2;">Emam</div>
                     <div style="font-size: 11px; color: #f0ceb3; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 4px;">Language and Technology Training Platform</div>
                   </td>
                 </tr>
@@ -111,12 +124,12 @@ def build_base_email_html(
 
           <!-- MAIN CONTENT BODY -->
           <tr>
-            <td style="padding: 32px 28px;">
+            <td style="padding: 32px 28px; background-color: #fdfdfd;">
               {badge_html}
               <h1 style="color: #690e1f; font-size: 20px; font-weight: 700; margin: 0 0 16px 0; line-height: 1.4;">{title}</h1>
-              <p style="font-size: 15px; color: #1e293b; margin: 0 0 14px 0;">Dear <strong>{recipient_name}</strong>,</p>
+              <p style="font-size: 15px; color: #220d12; margin: 0 0 14px 0;">Dear <strong>{recipient_name}</strong>,</p>
               
-              <div style="font-size: 14.5px; line-height: 1.65; color: #334155;">
+              <div style="font-size: 14.5px; line-height: 1.65; color: #3d2429;">
                 {body_html}
               </div>
 
@@ -128,10 +141,10 @@ def build_base_email_html(
 
           <!-- FOOTER -->
           <tr>
-            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 22px 24px; text-align: center; font-size: 12px; color: #64748b; line-height: 1.6;">
-              <div style="font-weight: 600; color: #334155; margin-bottom: 4px;">Emam • Admissions & Academic Office</div>
+            <td style="background-color: #faf5f0; border-top: 1px solid #e8d8cd; padding: 22px 24px; text-align: center; font-size: 12px; color: #6b4e54; line-height: 1.6;">
+              <div style="font-weight: 600; color: #690e1f; margin-bottom: 4px;">Emam &bull; Admissions &amp; Academic Office</div>
               <div>Official Email: <a href="mailto:{official_email}" style="color: #690e1f; text-decoration: none;">{official_email}</a> | WhatsApp: <strong>{official_phone}</strong></div>
-              <div style="margin-top: 8px; font-size: 11px; color: #94a3b8;">This is an official administrative email. Please keep your account credentials secure.</div>
+              <div style="margin-top: 8px; font-size: 11px; color: #8c7075;">This is an official administrative email. Please keep your account credentials secure.</div>
             </td>
           </tr>
 
@@ -144,7 +157,7 @@ def build_base_email_html(
     return html
 
 
-def create_table_box(rows: List[Tuple[str, str, bool]], border_color: str = "#690e1f", bg_color: str = "#f8fafc") -> str:
+def create_table_box(rows: List[Tuple[str, str, bool]], border_color: str = "#690e1f", bg_color: str = "#faf5f0") -> str:
     """
     Renders a styled key-value highlight box.
     rows: list of tuples (Label, Value, is_monospace)
@@ -152,18 +165,18 @@ def create_table_box(rows: List[Tuple[str, str, bool]], border_color: str = "#69
     rows_html = ""
     for label, val, is_code in rows:
         val_display = (
-            f'<span style="font-family: Consolas, Monaco, monospace; font-weight: bold; background: #e2e8f0; color: #002b2b; padding: 2px 7px; border-radius: 4px; font-size: 13.5px;">{val}</span>'
+            f'<span style="font-family: Consolas, Monaco, monospace; font-weight: bold; background-color: #f3e8e2; color: #220d12; border: 1px solid #e2cbbd; padding: 2px 7px; border-radius: 4px; font-size: 13.5px;">{val}</span>'
             if is_code else
-            f'<span style="font-weight: 600; color: #1e293b;">{val}</span>'
+            f'<span style="font-weight: 600; color: #220d12;">{val}</span>'
         )
         rows_html += f'''
         <tr>
-          <td style="padding: 7px 0; color: #64748b; font-size: 13.5px; width: 38%; vertical-align: top;">{label}:</td>
+          <td style="padding: 7px 0; color: #6b4e54; font-size: 13.5px; width: 38%; vertical-align: top;">{label}:</td>
           <td style="padding: 7px 0; font-size: 13.5px; vertical-align: top;">{val_display}</td>
         </tr>
         '''
     return f'''
-    <div style="background-color: {bg_color}; border: 1px solid #e2e8f0; border-left: 4px solid {border_color}; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
+    <div style="background-color: {bg_color}; border: 1px solid #e8d8cd; border-left: 4px solid {border_color}; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
         {rows_html}
       </table>
@@ -485,7 +498,7 @@ Please review the application and verify payment in the Admin Portal.
         ("Email Address", student_email, False),
         ("Contact / WhatsApp", student_phone, False),
         ("Course", course_name, False)
-    ], border_color="#006666")
+    ], border_color="#690e1f")
 
     html_body = build_base_email_html(
         title="New Admission Application Received",
@@ -604,7 +617,10 @@ def send_class_assignment_email(
     login_url: Optional[str] = None
 ) -> bool:
     """Notifies student when class slot and instructor are assigned."""
-    target_login_url = login_url or getattr(settings, "STUDENT_PORTAL_URL", "/student/login") or "/student/login"
+    target_login_url = resolve_portal_url(
+        login_url or getattr(settings, "STUDENT_PORTAL_URL", "") or "/student/login",
+        settings,
+    )
     subject = "Class Schedule & Instructor Assigned — Emam"
 
     body = f"""Dear {student_name},
@@ -634,7 +650,7 @@ Emam Team
         ("Student ID", student_code, True),
         ("Assigned Slot", slot, False),
         ("Assigned Instructor", instructor, False)
-    ], border_color="#006666")
+    ], border_color="#690e1f")
 
     html_body = build_base_email_html(
         title="Class Schedule & Instructor Assigned",
@@ -685,7 +701,7 @@ Message:
         ("Phone / WhatsApp", sender_phone or "Not Provided", False),
         ("Subject", inquiry_subject, False),
         ("Message Content", message_text, False)
-    ], border_color="#006666")
+    ], border_color="#690e1f")
 
     html_body = build_base_email_html(
         title="New Website Inquiry Received",
@@ -738,7 +754,7 @@ Emam
         <p>In the meantime, feel free to explore our courses and educational programs on our website.</p>
         ''',
         button_label="Visit Institute Website",
-        button_url="/",
+        button_url=resolve_portal_url("/", settings),
         sub_note_html=f"For urgent matters, you may also message our official WhatsApp support desk at <strong>{settings.INSTITUTE_WHATSAPP_NUMBER}</strong>."
     )
 
@@ -842,7 +858,7 @@ Please log in to the Emam Admin Portal to review credentials, resume, and approv
         ''',
         highlight_box_html=table,
         button_label="Open Admin Dashboard",
-        button_url="/admin",
+        button_url=resolve_portal_url("/admin", settings),
         sub_note_html="Review qualifications, teaching experience, and finalize instructor onboarding in the Admin Portal."
     )
 
@@ -1009,6 +1025,10 @@ def send_instructor_reactivation_email(
 ) -> bool:
     """Notifies instructor when their account is reactivated by Admin."""
     subject = "Your Emam Faculty Account has been Reactivated"
+    target_login_url = resolve_portal_url(
+        getattr(settings, "INSTRUCTOR_PORTAL_URL", "") or "/instructor/login",
+        settings,
+    )
 
     body = f"""Dear {instructor_name},
 
@@ -1018,7 +1038,7 @@ We are pleased to inform you that your Instructor Portal account at Emam has bee
 
 You may now log in to the Instructor Portal with your existing credentials to access your teaching dashboard and assigned student cohorts.
 
-Portal Link: /instructor/login
+Portal Link: {target_login_url}
 
 JazakAllah Khair,
 Academic Dean's Office
@@ -1042,7 +1062,7 @@ Emam
         ''',
         highlight_box_html=table,
         button_label="Log In to Instructor Portal",
-        button_url="/instructor/login",
+        button_url=target_login_url,
         sub_note_html="You may resume accessing your teaching dashboard, assigned classes, and student records."
     )
 

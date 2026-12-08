@@ -1008,7 +1008,7 @@ async def submit_faculty_application(request: Request):
         print(f"[FACULTY NOTIFICATION ERROR]: {notif_err}")
 
     return {
-        "message": "Faculty application submitted successfully! Your submission is now under review by the Academic Board.",
+        "message": "Thank you for your registration. You will be contacted shortly.",
         "application_id": app_id
     }
 

@@ -1603,9 +1603,9 @@ export function Home() {
                   <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(46, 204, 113, 0.15)', border: '1px solid #2ecc71', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem auto' }}>
                     <span style={{ fontSize: '1.8rem', color: '#2ecc71' }}>✓</span>
                   </div>
-                  <h3 style={{ fontSize: '1.6rem', color: '#fff', fontWeight: '700', marginBottom: '0.75rem' }}>Application Submitted</h3>
+                  <h3 style={{ fontSize: '1.6rem', color: '#fff', fontWeight: '700', marginBottom: '0.75rem' }}>Thank You for Your Registration</h3>
                   <p style={{ color: '#f0ceb3', fontSize: '0.98rem', lineHeight: '1.6', marginBottom: '2rem' }}>
-                    Your faculty application has been received. Emam Super Admin will review your application and contact you via email with the outcome and next steps.
+                    Thank you for your registration. You will be contacted shortly.
                   </p>
                   <button onClick={() => setFacultyModalOpen(false)} className="btn-primary" style={{ padding: '12px 32px' }}>Close</button>
                 </div>
@@ -1616,7 +1616,7 @@ export function Home() {
                   </div>
                   <h3 style={{ fontSize: '1.6rem', color: 'var(--color-white)', fontWeight: '800', marginBottom: '0.4rem' }}>Apply to Teach at Emam</h3>
                   <p style={{ color: '#f0ceb3', fontSize: '0.9rem', marginBottom: '1.75rem', lineHeight: '1.5' }}>
-                    Join Emam&apos;s certified Arabic faculty. Your application will be reviewed by Super Admin. Approved faculty receive a secure portal account and are listed in the public faculty directory.
+                    Join Emam&apos;s certified teaching faculty. Please submit your application below.
                   </p>
 
                   {facultyError && (

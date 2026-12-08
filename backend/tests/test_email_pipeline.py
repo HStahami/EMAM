@@ -1,8 +1,10 @@
 import asyncio
-from app.config import settings
+from app.config import resolve_portal_url, settings
 from app.services.email_service import (
     _EMAIL_LOG_SINK,
     _is_sensitive_email,
+    build_base_email_html,
+    create_table_box,
     dispatch_emails_concurrently,
     get_active_email_provider,
     send_email,
@@ -68,3 +70,44 @@ def test_dispatch_emails_concurrently_runs_and_batches_logs(monkeypatch):
     assert results == [True, True]
     assert len(inserted_batches) == 1
     assert len(inserted_batches[0]) == 2
+
+
+def test_resolve_portal_url_handles_relative_and_broken_schemes(monkeypatch):
+    monkeypatch.setattr(settings, "FRONTEND_URL", "")
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", "")
+    monkeypatch.delenv("VERCEL_PROJECT_PRODUCTION_URL", raising=False)
+    monkeypatch.delenv("VERCEL_URL", raising=False)
+
+    assert resolve_portal_url("/student/login", settings) == "https://emamuk.vercel.app/student/login"
+    assert resolve_portal_url("http:///student/login", settings) == "https://emamuk.vercel.app/student/login"
+    assert resolve_portal_url("/admin", settings) == "https://emamuk.vercel.app/admin"
+
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", "http://localhost:5173,https://portal.emam.uk/")
+    assert resolve_portal_url("/instructor/login", settings) == "https://portal.emam.uk/instructor/login"
+
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://custom.emam.uk/")
+    assert resolve_portal_url("/student/login", settings) == "https://custom.emam.uk/student/login"
+
+
+def test_email_branding_and_no_relative_portal_links(monkeypatch):
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://emamuk.vercel.app")
+    box = create_table_box([("Student ID", "EMAM-2026-0005", True)])
+    html = build_base_email_html(
+        title="Student Portal Login Credentials",
+        recipient_name="Student",
+        badge_label="Admission Confirmed",
+        body_html="<p>Welcome to Emam.</p>",
+        highlight_box_html=box,
+        button_label="Access Student Portal",
+        button_url="/student/login",
+    )
+
+    assert 'href="/student/login"' not in html
+    assert "http:///" not in html
+    assert "https://emamuk.vercel.app/student/login" in html
+    assert "linear-gradient" in html
+    assert 'name="color-scheme"' in html
+    assert "#690e1f" in html
+    assert "#f1a32a" in html
+    assert "#006666" not in html
+    assert "#002b2b" not in html

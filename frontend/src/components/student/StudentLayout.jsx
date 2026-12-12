@@ -218,8 +218,8 @@ export function StudentLayout({ children }) {
             )}
           </Link>
 
-          {/* Sign Out Control */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {/* Sign Out Control (Desktop Header Only - Mobile uses Sidebar Drawer) */}
+          <div className="hide-mobile" style={{ alignItems: 'center', gap: '0.5rem' }}>
             <button
               onClick={handleLogout}
               style={{
@@ -247,7 +247,7 @@ export function StudentLayout({ children }) {
               title="Sign Out"
             >
               <LogOut size={15} />
-              <span className="hide-mobile">Logout</span>
+              <span>Logout</span>
             </button>
           </div>
         </div>

@@ -1462,6 +1462,7 @@ export function AdminDashboard({ onLogout }) {
           <button
             type="button"
             onClick={onLogout}
+            className="hide-on-mobile"
             style={{
               background: 'rgba(105, 14, 31, 0.45)',
               color: 'var(--color-primary)',

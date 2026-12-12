@@ -167,9 +167,9 @@ export function InstructorLayout({ children }) {
             {mobileOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
 
-          <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "0.6rem" }}>
+          <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "0.6rem", flexShrink: 0 }}>
             <img src="/emam_logo.png" alt="Emam Logo" style={{ height: 32, width: 32, objectFit: "contain" }} />
-            <span style={{ fontSize: "1.15rem", fontWeight: "700" }} className="gradient-text">
+            <span style={{ fontSize: "1.15rem", fontWeight: "700", whiteSpace: "nowrap" }} className="gradient-text">
               Emam LMS
             </span>
           </Link>
@@ -274,6 +274,7 @@ export function InstructorLayout({ children }) {
 
           <button
             onClick={logout}
+            className="hide-mobile"
             style={{
               background: "rgba(105, 14, 31, 0.45)",
               color: "var(--color-primary)",
@@ -299,7 +300,7 @@ export function InstructorLayout({ children }) {
             title="Sign Out"
           >
             <LogOut size={15} />
-            <span className="hide-mobile">Logout</span>
+            <span>Logout</span>
           </button>
         </div>
       </header>

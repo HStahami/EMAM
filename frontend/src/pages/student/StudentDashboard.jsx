@@ -309,9 +309,9 @@ export function StudentDashboard() {
               <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Overall Progress
               </span>
-              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(139, 21, 43, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <TrendingUp size={18} color="var(--color-primary)" />
-              </div>
+              <span className="portal-stat-card-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <TrendingUp size={19} color="#8b152b" />
+              </span>
             </div>
             <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#fff', margin: '0.35rem 0' }}>
               {overallProgress}%
@@ -345,9 +345,9 @@ export function StudentDashboard() {
               <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Course Classes
               </span>
-              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(241, 163, 42, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <BookOpen size={18} color="#f1a32a" />
-              </div>
+              <span className="portal-stat-card-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <BookOpen size={19} color="#d98a12" />
+              </span>
             </div>
             <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
               {progress?.classes?.completed_classes || 0} / {progress?.classes?.total_classes || 24}
@@ -384,9 +384,9 @@ export function StudentDashboard() {
               <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Attendance Rate
               </span>
-              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(16, 185, 129, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <CalendarCheck size={18} color="#10b981" />
-              </div>
+              <span className="portal-stat-card-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <CalendarCheck size={19} color="#059669" />
+              </span>
             </div>
             <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
               {attendanceRate}%
@@ -420,9 +420,9 @@ export function StudentDashboard() {
               <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Tasks Completed
               </span>
-              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(99, 102, 241, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <CheckSquare size={18} color="#818cf8" />
-              </div>
+              <span className="portal-stat-card-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <CheckSquare size={19} color="#6366f1" />
+              </span>
             </div>
             <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
               {progress?.tasks?.total_submitted || 0} / {progress?.tasks?.total_assigned || 0}
@@ -456,9 +456,9 @@ export function StudentDashboard() {
               <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Average Grade
               </span>
-              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(217, 119, 6, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Award size={18} color="#f59e0b" />
-              </div>
+              <span className="portal-stat-card-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <Award size={19} color="#d97706" />
+              </span>
             </div>
             <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
               {avgScore !== null && avgScore !== undefined ? `${avgScore}%` : 'N/A'}

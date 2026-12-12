@@ -75,8 +75,7 @@ export function InstructorDashboard() {
       value: stats.total_students,
       hint: stats.total_students === 1 ? "Active enrolled learner" : "Active enrolled learners",
       accent: "#8b152b",
-      iconBg: "rgba(139, 21, 43, 0.14)",
-      icon: <Users size={20} color="var(--color-primary)" />,
+      icon: <Users size={20} color="#8b152b" />,
       link: "/instructor/students"
     },
     {
@@ -84,19 +83,16 @@ export function InstructorDashboard() {
       value: stats.active_classes,
       hint: stats.active_classes === 1 ? "Active cohort slot" : "Active cohort slots",
       accent: "#f1a32a",
-      iconBg: "rgba(241, 163, 42, 0.14)",
-      icon: <Calendar size={20} color="#f1a32a" />,
+      icon: <Calendar size={20} color="#d98a12" />,
       link: "/instructor/classes"
     },
     {
       title: "Course Progress",
       value: `${stats.completed_classes}/${stats.total_classes}`,
-      hint: `${stats.remaining_classes} classes remaining`,
+      hint: `${stats.remaining_classes} remaining (${stats.course_progress_percent}%)`,
       progressPercent: stats.course_progress_percent,
-      badge: `${stats.course_progress_percent}%`,
       accent: "#690e1f",
-      iconBg: "rgba(241, 163, 42, 0.14)",
-      icon: <Video size={20} color="var(--color-primary)" />,
+      icon: <Video size={20} color="#690e1f" />,
       link: "/instructor/classes"
     },
     {
@@ -104,8 +100,7 @@ export function InstructorDashboard() {
       value: stats.pending_submissions,
       hint: stats.pending_submissions > 0 ? "Submissions awaiting review" : "All submissions graded",
       accent: "#f59e0b",
-      iconBg: "rgba(245, 158, 11, 0.14)",
-      icon: <FileText size={20} color="#f59e0b" />,
+      icon: <FileText size={20} color="#d97706" />,
       link: "/instructor/submissions"
     },
     {
@@ -113,8 +108,7 @@ export function InstructorDashboard() {
       value: stats.tasks_assigned,
       hint: "Published coursework tasks",
       accent: "#6366f1",
-      iconBg: "rgba(99, 102, 241, 0.14)",
-      icon: <CheckSquare size={20} color="#818cf8" />,
+      icon: <CheckSquare size={20} color="#6366f1" />,
       link: "/instructor/tasks"
     },
     {
@@ -122,8 +116,7 @@ export function InstructorDashboard() {
       value: stats.attendance_today,
       hint: "Records marked today",
       accent: "#10b981",
-      iconBg: "rgba(16, 185, 129, 0.14)",
-      icon: <ClipboardCheck size={20} color="#10b981" />,
+      icon: <ClipboardCheck size={20} color="#059669" />,
       link: "/instructor/attendance"
     },
     {
@@ -131,8 +124,7 @@ export function InstructorDashboard() {
       value: stats.unread_notifications,
       hint: stats.unread_notifications > 0 ? "New notifications" : "All alerts caught up",
       accent: "#e11d48",
-      iconBg: "rgba(225, 29, 72, 0.14)",
-      icon: <Bell size={20} color="#f43f5e" />,
+      icon: <Bell size={20} color="#e11d48" />,
       link: "/instructor/notifications"
     }
   ];
@@ -272,44 +264,17 @@ export function InstructorDashboard() {
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
                 <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "#f0ceb3" }}>{card.title}</span>
-                <div
-                  className="portal-stat-card-icon"
-                  style={{
-                    width: "38px",
-                    height: "38px",
-                    borderRadius: "10px",
-                    backgroundColor: card.iconBg,
-                    border: `1px solid ${card.accent}33`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0
-                  }}
-                >
+                <span className="portal-stat-card-icon" style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
                   {card.icon}
-                </div>
+                </span>
               </div>
 
-              <div style={{ display: "flex", alignItems: "baseline", gap: "0.55rem", marginTop: "0.45rem" }}>
-                <div style={{ fontSize: "2rem", fontWeight: "800", color: "#fff", lineHeight: 1.1 }}>{card.value}</div>
-                {card.badge && (
-                  <span
-                    style={{
-                      fontSize: "0.74rem",
-                      fontWeight: "700",
-                      padding: "2px 8px",
-                      borderRadius: "999px",
-                      background: "rgba(241, 163, 42, 0.14)",
-                      color: "var(--color-primary)"
-                    }}
-                  >
-                    {card.badge}
-                  </span>
-                )}
+              <div style={{ fontSize: "2rem", fontWeight: "800", color: "#fff", lineHeight: 1.15, marginTop: "0.5rem" }}>
+                {card.value}
               </div>
 
               {card.progressPercent !== undefined && (
-                <div style={{ height: "6px", backgroundColor: "rgba(255, 255, 255, 0.1)", borderRadius: "999px", overflow: "hidden", marginTop: "0.6rem" }}>
+                <div style={{ height: "5px", backgroundColor: "rgba(255, 255, 255, 0.1)", borderRadius: "999px", overflow: "hidden", marginTop: "0.6rem" }}>
                   <div
                     style={{
                       width: `${Math.min(100, Math.max(0, card.progressPercent || 0))}%`,

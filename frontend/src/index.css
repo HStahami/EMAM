@@ -2187,18 +2187,59 @@ body {
 }
 
 /* Secondary Actions / Glass Links */
-[data-theme='light'] .portal-main-content a.glass-panel,
-[data-theme='light'] .portal-main-content button.glass-panel {
+[data-theme='light'] .portal-main-content a.glass-panel:not(.portal-stat-card),
+[data-theme='light'] .portal-main-content button.glass-panel:not(.portal-stat-card) {
   background: #faf5f0 !important;
   border: 1px solid rgba(105, 14, 31, 0.16) !important;
   color: #690e1f !important;
   font-weight: 600 !important;
 }
 
-[data-theme='light'] .portal-main-content a.glass-panel:hover,
-[data-theme='light'] .portal-main-content button.glass-panel:hover {
+[data-theme='light'] .portal-main-content a.glass-panel:not(.portal-stat-card):hover,
+[data-theme='light'] .portal-main-content button.glass-panel:not(.portal-stat-card):hover {
   background: #f4eae1 !important;
   color: #220d12 !important;
+}
+
+/* Interactive Portal Stat Cards (Dark + Light Modes) */
+.portal-stat-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease, background-color 0.22s ease !important;
+}
+
+.portal-stat-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(241, 163, 42, 0.48) !important;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(241, 163, 42, 0.18) !important;
+}
+
+.portal-stat-card-icon {
+  transition: transform 0.22s ease, background-color 0.22s ease;
+}
+
+.portal-stat-card:hover .portal-stat-card-icon {
+  transform: scale(1.08);
+}
+
+.portal-stat-card-arrow {
+  transition: transform 0.2s ease;
+}
+
+.portal-stat-card:hover .portal-stat-card-arrow {
+  transform: translateX(4px);
+}
+
+[data-theme='light'] .portal-main-content .glass-panel.portal-stat-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(105, 14, 31, 0.14) !important;
+  box-shadow: 0 3px 14px rgba(105, 14, 31, 0.05) !important;
+}
+
+[data-theme='light'] .portal-main-content .glass-panel.portal-stat-card:hover {
+  background: #fffdfb !important;
+  border-color: rgba(139, 21, 43, 0.35) !important;
+  box-shadow: 0 12px 26px rgba(105, 14, 31, 0.12) !important;
 }
 
 /* Timetable & Course Card Inside Banner */

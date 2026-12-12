@@ -70,13 +70,71 @@ export function InstructorDashboard() {
   }, []);
 
   const statCards = [
-    { title: "My Students", value: stats.total_students, icon: <Users size={22} color="var(--color-primary)" />, link: "/instructor/students" },
-    { title: "Active Classes", value: stats.active_classes, icon: <Calendar size={22} color="var(--color-primary)" />, link: "/instructor/classes" },
-    { title: "Course Progress", value: `${stats.completed_classes}/${stats.total_classes}`, subtitle: `${stats.remaining_classes} remaining (${stats.course_progress_percent}%)`, icon: <Video size={22} color="var(--color-primary)" />, link: "/instructor/classes" },
-    { title: "Pending Grading", value: stats.pending_submissions, icon: <FileText size={22} color="#ffb86c" />, link: "/instructor/submissions" },
-    { title: "Tasks Assigned", value: stats.tasks_assigned, icon: <CheckSquare size={22} color="#a29bfe" />, link: "/instructor/tasks" },
-    { title: "Attendance Today", value: stats.attendance_today, icon: <ClipboardCheck size={22} color="#55efc4" />, link: "/instructor/attendance" },
-    { title: "Unread Alerts", value: stats.unread_notifications, icon: <Bell size={22} color="#ff7675" />, link: "/instructor/notifications" }
+    {
+      title: "My Students",
+      value: stats.total_students,
+      hint: stats.total_students === 1 ? "Active enrolled learner" : "Active enrolled learners",
+      accent: "#8b152b",
+      iconBg: "rgba(139, 21, 43, 0.14)",
+      icon: <Users size={20} color="var(--color-primary)" />,
+      link: "/instructor/students"
+    },
+    {
+      title: "Active Classes",
+      value: stats.active_classes,
+      hint: stats.active_classes === 1 ? "Active cohort slot" : "Active cohort slots",
+      accent: "#f1a32a",
+      iconBg: "rgba(241, 163, 42, 0.14)",
+      icon: <Calendar size={20} color="#f1a32a" />,
+      link: "/instructor/classes"
+    },
+    {
+      title: "Course Progress",
+      value: `${stats.completed_classes}/${stats.total_classes}`,
+      hint: `${stats.remaining_classes} classes remaining`,
+      progressPercent: stats.course_progress_percent,
+      badge: `${stats.course_progress_percent}%`,
+      accent: "#690e1f",
+      iconBg: "rgba(241, 163, 42, 0.14)",
+      icon: <Video size={20} color="var(--color-primary)" />,
+      link: "/instructor/classes"
+    },
+    {
+      title: "Pending Grading",
+      value: stats.pending_submissions,
+      hint: stats.pending_submissions > 0 ? "Submissions awaiting review" : "All submissions graded",
+      accent: "#f59e0b",
+      iconBg: "rgba(245, 158, 11, 0.14)",
+      icon: <FileText size={20} color="#f59e0b" />,
+      link: "/instructor/submissions"
+    },
+    {
+      title: "Tasks Assigned",
+      value: stats.tasks_assigned,
+      hint: "Published coursework tasks",
+      accent: "#6366f1",
+      iconBg: "rgba(99, 102, 241, 0.14)",
+      icon: <CheckSquare size={20} color="#818cf8" />,
+      link: "/instructor/tasks"
+    },
+    {
+      title: "Attendance Today",
+      value: stats.attendance_today,
+      hint: "Records marked today",
+      accent: "#10b981",
+      iconBg: "rgba(16, 185, 129, 0.14)",
+      icon: <ClipboardCheck size={20} color="#10b981" />,
+      link: "/instructor/attendance"
+    },
+    {
+      title: "Unread Alerts",
+      value: stats.unread_notifications,
+      hint: stats.unread_notifications > 0 ? "New notifications" : "All alerts caught up",
+      accent: "#e11d48",
+      iconBg: "rgba(225, 29, 72, 0.14)",
+      icon: <Bell size={20} color="#f43f5e" />,
+      link: "/instructor/notifications"
+    }
   ];
 
   if (loading) {
@@ -191,7 +249,7 @@ export function InstructorDashboard() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
           gap: "1.2rem"
         }}
       >
@@ -199,27 +257,81 @@ export function InstructorDashboard() {
           <Link
             key={idx}
             to={card.link}
-            className="glass-panel"
+            className="glass-panel portal-stat-card"
             style={{
-              padding: "1.5rem",
+              padding: "1.35rem 1.4rem",
               textDecoration: "none",
               color: "inherit",
               display: "flex",
               flexDirection: "column",
-              gap: "0.8rem",
-              transition: "transform 0.2s ease"
+              justifyContent: "space-between",
+              gap: "0.75rem",
+              borderLeft: `4px solid ${card.accent}`
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "0.9rem", color: "#f0ceb3" }}>{card.title}</span>
-              {card.icon}
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
+                <span style={{ fontSize: "0.86rem", fontWeight: "600", color: "#f0ceb3" }}>{card.title}</span>
+                <div
+                  className="portal-stat-card-icon"
+                  style={{
+                    width: "38px",
+                    height: "38px",
+                    borderRadius: "10px",
+                    backgroundColor: card.iconBg,
+                    border: `1px solid ${card.accent}33`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0
+                  }}
+                >
+                  {card.icon}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "baseline", gap: "0.55rem", marginTop: "0.45rem" }}>
+                <div style={{ fontSize: "2rem", fontWeight: "800", color: "#fff", lineHeight: 1.1 }}>{card.value}</div>
+                {card.badge && (
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      fontWeight: "700",
+                      padding: "2px 8px",
+                      borderRadius: "999px",
+                      background: "rgba(241, 163, 42, 0.14)",
+                      color: "var(--color-primary)"
+                    }}
+                  >
+                    {card.badge}
+                  </span>
+                )}
+              </div>
+
+              {card.progressPercent !== undefined && (
+                <div style={{ height: "6px", backgroundColor: "rgba(255, 255, 255, 0.1)", borderRadius: "999px", overflow: "hidden", marginTop: "0.6rem" }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, Math.max(0, card.progressPercent || 0))}%`,
+                      height: "100%",
+                      background: "linear-gradient(90deg, #690e1f 0%, #f1a32a 100%)",
+                      borderRadius: "999px",
+                      transition: "width 0.3s ease"
+                    }}
+                  />
+                </div>
+              )}
+
+              {card.hint && (
+                <div style={{ fontSize: "0.78rem", color: "#f0ceb3", opacity: 0.85, marginTop: "0.45rem" }}>
+                  {card.hint}
+                </div>
+              )}
             </div>
-            <div style={{ fontSize: "2rem", fontWeight: "700", color: "#fff" }}>{card.value}</div>
-            {card.subtitle && (
-              <div style={{ fontSize: "0.78rem", color: "#f0ceb3", marginTop: "-0.35rem" }}>{card.subtitle}</div>
-            )}
-            <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", display: "flex", alignItems: "center", gap: "0.3rem" }}>
-              View details <ArrowRight size={14} />
+
+            <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--color-primary)", display: "flex", alignItems: "center", gap: "0.35rem", paddingTop: "0.35rem", borderTop: "1px solid rgba(241, 163, 42, 0.1)" }}>
+              <span>View details</span>
+              <ArrowRight size={14} className="portal-stat-card-arrow" />
             </div>
           </Link>
         ))}

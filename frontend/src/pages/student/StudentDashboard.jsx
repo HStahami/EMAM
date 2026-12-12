@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Keyboard, Award } from 'lucide-react';
+import { BookOpen, Keyboard, Award, TrendingUp, CalendarCheck, CheckSquare, ArrowRight } from 'lucide-react';
 import { studentsApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 
@@ -286,72 +286,192 @@ export function StudentDashboard() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
           gap: '1.25rem',
         }}
       >
-        <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid var(--color-primary)' }}>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Overall Progress
+        <Link
+          to="/student/reports"
+          className="glass-panel portal-stat-card"
+          style={{
+            padding: '1.35rem',
+            borderLeft: '4px solid #8b152b',
+            textDecoration: 'none',
+            color: 'inherit',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '0.7rem',
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Overall Progress
+              </span>
+              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(139, 21, 43, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <TrendingUp size={18} color="var(--color-primary)" />
+              </div>
+            </div>
+            <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#fff', margin: '0.35rem 0' }}>
+              {overallProgress}%
+            </div>
+            <div style={{ height: '6px', backgroundColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '999px', overflow: 'hidden' }}>
+              <div style={{ width: `${overallProgress}%`, height: '100%', background: 'linear-gradient(90deg, #690e1f 0%, #f1a32a 100%)' }} />
+            </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, color: '#fff', margin: '0.3rem 0' }}>
-            {overallProgress}%
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <span>View report</span>
+            <ArrowRight size={13} className="portal-stat-card-arrow" />
           </div>
-          <div style={{ height: '6px', backgroundColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '3px', overflow: 'hidden' }}>
-            <div style={{ width: `${overallProgress}%`, height: '100%', backgroundColor: 'var(--color-primary)' }} />
-          </div>
-        </div>
+        </Link>
 
-        <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid var(--color-primary)' }}>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Course Classes
+        <Link
+          to="/student/courses"
+          className="glass-panel portal-stat-card"
+          style={{
+            padding: '1.35rem',
+            borderLeft: '4px solid #f1a32a',
+            textDecoration: 'none',
+            color: 'inherit',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '0.7rem',
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Course Classes
+              </span>
+              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(241, 163, 42, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <BookOpen size={18} color="#f1a32a" />
+              </div>
+            </div>
+            <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
+              {progress?.classes?.completed_classes || 0} / {progress?.classes?.total_classes || 24}
+            </div>
+            <div style={{ height: '6px', backgroundColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '999px', overflow: 'hidden', marginBottom: '0.4rem' }}>
+              <div style={{ width: `${progress?.classes?.progress_percent || 0}%`, height: '100%', background: 'linear-gradient(90deg, #690e1f 0%, #f1a32a 100%)' }} />
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.75)' }}>
+              {progress?.classes?.remaining_classes ?? (progress?.classes?.total_classes || 24)} classes remaining ({progress?.classes?.progress_percent || 0}%)
+            </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: '0.3rem 0' }}>
-            {progress?.classes?.completed_classes || 0} / {progress?.classes?.total_classes || 24}
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <span>View courses</span>
+            <ArrowRight size={13} className="portal-stat-card-arrow" />
           </div>
-          <div style={{ height: '6px', backgroundColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '3px', overflow: 'hidden', marginBottom: '0.4rem' }}>
-            <div style={{ width: `${progress?.classes?.progress_percent || 0}%`, height: '100%', backgroundColor: 'var(--color-primary)' }} />
-          </div>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.75)' }}>
-            {progress?.classes?.remaining_classes ?? (progress?.classes?.total_classes || 24)} classes remaining ({progress?.classes?.progress_percent || 0}%)
-          </div>
-        </div>
+        </Link>
 
-        <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid rgba(241,163,42,0.6)' }}>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Attendance Rate
+        <Link
+          to="/student/attendance"
+          className="glass-panel portal-stat-card"
+          style={{
+            padding: '1.35rem',
+            borderLeft: '4px solid #10b981',
+            textDecoration: 'none',
+            color: 'inherit',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '0.7rem',
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Attendance Rate
+              </span>
+              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(16, 185, 129, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CalendarCheck size={18} color="#10b981" />
+              </div>
+            </div>
+            <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
+              {attendanceRate}%
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)' }}>
+              {progress?.attendance?.present || 0} sessions attended
+            </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: '0.3rem 0' }}>
-            {attendanceRate}%
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <span>Attendance log</span>
+            <ArrowRight size={13} className="portal-stat-card-arrow" />
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)' }}>
-            {progress?.attendance?.present || 0} sessions attended
-          </div>
-        </div>
+        </Link>
 
-        <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid var(--color-primary)' }}>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Tasks Completed
+        <Link
+          to="/student/tasks"
+          className="glass-panel portal-stat-card"
+          style={{
+            padding: '1.35rem',
+            borderLeft: '4px solid #6366f1',
+            textDecoration: 'none',
+            color: 'inherit',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '0.7rem',
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Tasks Completed
+              </span>
+              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(99, 102, 241, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CheckSquare size={18} color="#818cf8" />
+              </div>
+            </div>
+            <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
+              {progress?.tasks?.total_submitted || 0} / {progress?.tasks?.total_assigned || 0}
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)' }}>
+              {progress?.tasks?.completion_rate || 0}% completion
+            </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: '0.3rem 0' }}>
-            {progress?.tasks?.total_submitted || 0} / {progress?.tasks?.total_assigned || 0}
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <span>Open tasks</span>
+            <ArrowRight size={13} className="portal-stat-card-arrow" />
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)' }}>
-            {progress?.tasks?.completion_rate || 0}% completion
-          </div>
-        </div>
+        </Link>
 
-        <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid var(--color-primary)' }}>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Average Grade
+        <Link
+          to="/student/submissions"
+          className="glass-panel portal-stat-card"
+          style={{
+            padding: '1.35rem',
+            borderLeft: '4px solid #d97706',
+            textDecoration: 'none',
+            color: 'inherit',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '0.7rem',
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Average Grade
+              </span>
+              <div className="portal-stat-card-icon" style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(217, 119, 6, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Award size={18} color="#f59e0b" />
+              </div>
+            </div>
+            <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--color-primary)', margin: '0.35rem 0' }}>
+              {avgScore !== null && avgScore !== undefined ? `${avgScore}%` : 'N/A'}
+            </div>
+            <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)' }}>
+              {progress?.assessments?.total_graded || 0} graded tasks
+            </div>
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: '0.3rem 0' }}>
-            {avgScore !== null && avgScore !== undefined ? `${avgScore}%` : 'N/A'}
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <span>View grades</span>
+            <ArrowRight size={13} className="portal-stat-card-arrow" />
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)' }}>
-            {progress?.assessments?.total_graded || 0} graded tasks
-          </div>
-        </div>
+        </Link>
       </div>
 
       {/* Quick Actions Bar */}

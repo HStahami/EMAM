@@ -9,6 +9,7 @@ from app.core.tenant import resolve_user_tenant_id, tenant_scope_query, assert_d
 from app.services.email_service import send_email, send_class_assignment_email
 from app.services.notification_service import create_notification
 from app.services.reporting_service import get_student_progress_summary
+from app.services.class_progress_service import compute_enrollment_class_progress, resolve_total_classes
 from app.core.security import hash_password
 from app.services.credential_service import generate_secure_temporary_password, send_student_credentials
 
@@ -1041,7 +1042,15 @@ async def get_student_courses(current_user: dict = Depends(get_current_user)):
         tasks_count = await db.tasks.count_documents({"module_id": mod_id}) if mod_id else 0
         resources_count = await db.resources.count_documents({"module_id": mod_id}) if mod_id else 0
 
-        mod_title = module.get("title", "Standard Arabic Course") if module else "Standard Arabic Course"
+        mod_title = module.get("title") or module.get("name") or "Standard Arabic Course" if module else "Standard Arabic Course"
+        slot_title_val = f"{slot.get('days', '')} {slot.get('time', '')}".strip() if slot else ""
+        class_prog = await compute_enrollment_class_progress(
+            db,
+            student_oid,
+            module_doc=module,
+            slot_id=str(slot["_id"]) if slot else None,
+            slot_title=slot_title_val,
+        )
         courses.append({
             "enrollment_id": str(enr["_id"]),
             "module_title": mod_title,
@@ -1053,7 +1062,8 @@ async def get_student_courses(current_user: dict = Depends(get_current_user)):
                 "id": str(module["_id"]) if module else "",
                 "title": mod_title,
                 "description": module.get("description", "") if module else "",
-                "image": module.get("image", "") if module else ""
+                "image": module.get("image", "") if module else "",
+                "total_classes": resolve_total_classes(module_doc=module),
             },
             "instructor": {
                 "id": str(instructor["_id"]) if instructor else "",
@@ -1070,14 +1080,24 @@ async def get_student_courses(current_user: dict = Depends(get_current_user)):
                 "schedule_days": slot.get("schedule_days", []) if slot else []
             },
             "tasks_count": tasks_count,
-            "resources_count": resources_count
+            "resources_count": resources_count,
+            "class_progress": class_prog,
         })
 
     # If no enrollments in db.enrollments yet, construct from student record directly
     if not courses and (student.get("slot") or student.get("instructor")):
         module = await db.modules.find_one()
         instructor = await db.instructors.find_one({"name": student.get("instructor")}) if student.get("instructor") else None
-        leg_title = module.get("title", "Emam Program") if module else "Emam Program"
+        leg_title = module.get("title") or module.get("name") or "Emam Program" if module else "Emam Program"
+        legacy_slot_id = str(student["slot_id"]) if student.get("slot_id") else None
+        legacy_slot_title = (student.get("slot") or "").replace(" — ", " ").strip()
+        legacy_class_prog = await compute_enrollment_class_progress(
+            db,
+            student_oid,
+            module_doc=module,
+            slot_id=legacy_slot_id,
+            slot_title=legacy_slot_title,
+        )
         courses.append({
             "enrollment_id": "legacy",
             "module_title": leg_title,
@@ -1089,7 +1109,8 @@ async def get_student_courses(current_user: dict = Depends(get_current_user)):
                 "id": str(module["_id"]) if module else "default",
                 "title": leg_title,
                 "description": module.get("description", "Comprehensive Classical & Modern Standard Arabic") if module else "",
-                "image": module.get("image", "") if module else ""
+                "image": module.get("image", "") if module else "",
+                "total_classes": resolve_total_classes(module_doc=module),
             },
             "instructor": {
                 "id": str(instructor["_id"]) if instructor else "",
@@ -1100,13 +1121,14 @@ async def get_student_courses(current_user: dict = Depends(get_current_user)):
                 "avatar": instructor.get("avatar", "") if instructor else ""
             },
             "slot": {
-                "id": "",
+                "id": legacy_slot_id or "",
                 "days": student.get("slot", "Regular Session"),
                 "time": "",
                 "schedule_days": []
             },
             "tasks_count": await db.tasks.count_documents({}),
-            "resources_count": await db.resources.count_documents({})
+            "resources_count": await db.resources.count_documents({}),
+            "class_progress": legacy_class_prog,
         })
 
     return courses

@@ -30,6 +30,13 @@ async def get_all_modules(request: Request):
                 doc["image"] = None
             if "order" not in doc or doc["order"] is None:
                 doc["order"] = 1
+            if "total_classes" not in doc or doc["total_classes"] is None:
+                doc["total_classes"] = 24
+            else:
+                try:
+                    doc["total_classes"] = max(1, int(doc["total_classes"]))
+                except (TypeError, ValueError):
+                    doc["total_classes"] = 24
             if "is_active" not in doc:
                 doc["is_active"] = True
             modules.append(doc)
@@ -45,6 +52,7 @@ async def create_module(
     name: str = Form(...),
     description: Optional[str] = Form(""),
     order: Optional[int] = Form(1),
+    total_classes: Optional[int] = Form(24),
     image: Optional[UploadFile] = File(None),
     admin_user: dict = Depends(require_admin)
 ):
@@ -57,12 +65,14 @@ async def create_module(
 
     try:
         name_clean = name.strip() if name else "Module"
+        planned_classes = max(1, int(total_classes)) if total_classes is not None else 24
         doc = {
             "tenant_id": tenant_id,
             "name": name_clean,
             "title": name_clean,
             "description": description or "",
             "order": int(order) if order is not None else 1,
+            "total_classes": planned_classes,
             "image": image_url,
             "is_active": True,
             "created_at": datetime.now(timezone.utc)
@@ -81,6 +91,7 @@ async def update_module(
     name: str = Form(...),
     description: Optional[str] = Form(""),
     order: Optional[int] = Form(1),
+    total_classes: Optional[int] = Form(None),
     is_active: Optional[bool] = Form(True),
     image: Optional[UploadFile] = File(None),
     admin_user: dict = Depends(require_admin)
@@ -92,11 +103,17 @@ async def update_module(
         assert_doc_in_tenant(existing, tenant_id, "Module")
 
         name_clean = name.strip() if name else "Module"
+        planned_classes = (
+            max(1, int(total_classes))
+            if total_classes is not None
+            else max(1, int(existing.get("total_classes") or 24))
+        )
         update_data = {
             "name": name_clean,
             "title": name_clean,
             "description": description or "",
             "order": int(order) if order is not None else 1,
+            "total_classes": planned_classes,
             "is_active": is_active if is_active is not None else existing.get("is_active", True),
             "updated_at": datetime.now(timezone.utc)
         }

@@ -243,16 +243,39 @@ async def start_class(
                 {"$set": {"status": "Conducted", "updated_at": now}}
             )
 
-        inst_id = str(current_user["_id"])
-        inst_name = current_user.get("full_name") or current_user.get("name") or current_user.get("username") or "Instructor"
+        user_id_str = str(current_user["_id"])
+        inst_doc = await db.instructors.find_one({"user_id": current_user["_id"]})
+        if not inst_doc and current_user.get("email"):
+            inst_doc = await db.instructors.find_one({"email": current_user.get("email")})
+        inst_id = str(inst_doc["_id"]) if inst_doc else user_id_str
+        inst_name = (
+            (inst_doc.get("name") if inst_doc else None)
+            or current_user.get("full_name")
+            or current_user.get("name")
+            or current_user.get("username")
+            or "Instructor"
+        )
+
+        course_name = slot.get("course_name") or slot.get("module_name")
+        module_id = str(slot["module_id"]) if slot.get("module_id") else None
+        if not course_name:
+            enr = await db.enrollments.find_one({"slot_id": slot["_id"], "status": {"$in": ["active", "Active"]}})
+            if enr and enr.get("module_id"):
+                module_id = str(enr["module_id"])
+                mod_doc = await db.modules.find_one({"_id": enr["module_id"]})
+                if mod_doc:
+                    course_name = mod_doc.get("name") or mod_doc.get("title")
 
         # Create persistent class session log
         sess_doc = {
+            "tenant_id": slot.get("tenant_id") or (inst_doc.get("tenant_id") if inst_doc else None) or current_user.get("tenant_id"),
             "instructor_id": inst_id,
+            "started_by_user_id": user_id_str,
             "instructor_name": inst_name,
             "slot_id": str(slot["_id"]),
             "slot_title": f"{slot.get('days', '')} {slot.get('time', '')}".strip(),
-            "course_name": slot.get("course_name") or slot.get("module_name") or "Arabic Program",
+            "module_id": module_id,
+            "course_name": course_name or "Arabic Program",
             "scheduled_date": today_str,
             "scheduled_time": slot.get("time", ""),
             "actual_start_at": now,

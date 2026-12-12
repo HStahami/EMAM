@@ -302,6 +302,21 @@ export function StudentDashboard() {
           </div>
         </div>
 
+        <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid var(--color-primary)' }}>
+          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Course Classes
+          </div>
+          <div style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: '0.3rem 0' }}>
+            {progress?.classes?.completed_classes || 0} / {progress?.classes?.total_classes || 24}
+          </div>
+          <div style={{ height: '6px', backgroundColor: 'rgba(255, 255, 255, 0.1)', borderRadius: '3px', overflow: 'hidden', marginBottom: '0.4rem' }}>
+            <div style={{ width: `${progress?.classes?.progress_percent || 0}%`, height: '100%', backgroundColor: 'var(--color-primary)' }} />
+          </div>
+          <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.75)' }}>
+            {progress?.classes?.remaining_classes ?? (progress?.classes?.total_classes || 24)} classes remaining ({progress?.classes?.progress_percent || 0}%)
+          </div>
+        </div>
+
         <div className="glass-panel" style={{ padding: '1.4rem', borderLeft: '4px solid rgba(241,163,42,0.6)' }}>
           <div style={{ fontSize: '0.75rem', color: 'rgba(241,163,42,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             Attendance Rate

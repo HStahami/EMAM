@@ -16,6 +16,15 @@ from app.core.tenant import (
 )
 from app.models import FacultyApplicationCreate, FacultyApplicationCancelRequest, InstructorDeactivateRequest
 from app.services.storage_service import upload_media_file
+from app.services.class_progress_service import (
+    DEFAULT_TOTAL_CLASSES,
+    build_module_lookup,
+    compute_class_progress,
+    is_session_conducted,
+    resolve_slot_course_info,
+    session_matches_instructor,
+    session_matches_slot,
+)
 from app.services.credential_service import generate_secure_temporary_password, send_instructor_credentials
 from app.services.email_service import (
     send_instructor_application_alert,
@@ -213,9 +222,34 @@ async def get_instructor_dashboard_stats(current_user: dict = Depends(get_curren
     } if inst_name else {"instructor_id": inst_oid}
     total_students = await db.students.count_documents(student_query)
 
-    # 2. Active Classes / Slots
+    # 2. Active Classes / Slots & Course Progress
     distinct_slots = await db.enrollments.distinct("slot_id", {"instructor_id": inst_oid, "status": "active"})
     active_classes = len(distinct_slots) if distinct_slots else 1
+
+    all_modules = await db.modules.find({}).to_list(100)
+    all_enrollments = await db.enrollments.find({"instructor_id": inst_oid, "status": {"$in": ["active", "Active"]}}).to_list(500)
+    modules_by_id, modules_by_name = build_module_lookup(all_modules)
+    inst_slot_docs = []
+    for s_oid in distinct_slots:
+        s_doc = await db.slots.find_one({"_id": s_oid})
+        if s_doc:
+            inst_slot_docs.append(s_doc)
+
+    total_planned_classes = 0
+    for s_doc in inst_slot_docs:
+        _, s_total = resolve_slot_course_info(s_doc, all_enrollments, modules_by_id, modules_by_name)
+        total_planned_classes += s_total
+    if total_planned_classes == 0:
+        _, fallback_total = resolve_slot_course_info(None, all_enrollments, modules_by_id, modules_by_name)
+        total_planned_classes = fallback_total * active_classes
+
+    inst_id_candidates = [str(inst_oid), str(current_user["_id"])]
+    all_sessions = await db.class_sessions.find({}).to_list(1000)
+    conducted_classes = sum(
+        1 for sess in all_sessions
+        if is_session_conducted(sess) and session_matches_instructor(sess, inst_id_candidates, inst_name or "")
+    )
+    overall_class_progress = compute_class_progress(conducted_classes, total_planned_classes)
 
     # 3. Tasks Assigned & Pending Submissions
     task_ids = [t["_id"] async for t in db.tasks.find({"instructor_id": inst_oid})]
@@ -244,6 +278,10 @@ async def get_instructor_dashboard_stats(current_user: dict = Depends(get_curren
         "active_students": total_students,
         "active_classes": active_classes,
         "assigned_classes": active_classes,
+        "total_classes": overall_class_progress["total_classes"],
+        "completed_classes": overall_class_progress["completed_classes"],
+        "remaining_classes": overall_class_progress["remaining_classes"],
+        "course_progress_percent": overall_class_progress["progress_percent"],
         "pending_submissions": pending_submissions,
         "tasks_assigned": tasks_assigned,
         "attendance_today": attendance_today,
@@ -387,7 +425,40 @@ async def get_my_classes(current_user: dict = Depends(get_current_user)):
             "student_ids": []
         }
 
-    return list(classes_map.values())
+    # Enrich each class with course name & conducted/remaining class progress
+    all_modules = await db.modules.find({}).to_list(100)
+    all_enrollments = await db.enrollments.find({"instructor_id": inst_oid, "status": {"$in": ["active", "Active"]}}).to_list(500)
+    all_sessions = await db.class_sessions.find({}).to_list(1000)
+    modules_by_id, modules_by_name = build_module_lookup(all_modules)
+    inst_name = instructor.get("name") if instructor else (current_user.get("full_name") or current_user.get("username") or "")
+    inst_id_candidates = [str(inst_oid), str(current_user["_id"])]
+
+    slot_docs_by_id = {}
+    for s_key in classes_map:
+        if ObjectId.is_valid(s_key):
+            slot_docs_by_id[s_key] = await db.slots.find_one({"_id": ObjectId(s_key)})
+
+    enriched = []
+    for s_key, item in classes_map.items():
+        slot_doc = slot_docs_by_id.get(s_key)
+        slot_title = f"{item.get('days', '')} {item.get('time', '')}".strip()
+        course_name, total_planned = resolve_slot_course_info(
+            slot_doc, all_enrollments, modules_by_id, modules_by_name
+        )
+        conducted = sum(
+            1 for sess in all_sessions
+            if is_session_conducted(sess)
+            and session_matches_slot(sess, item.get("slot_id", s_key), slot_title)
+            and (
+                session_matches_instructor(sess, inst_id_candidates, inst_name)
+                or not sess.get("instructor_id")
+            )
+        )
+        item["course_name"] = course_name
+        item["class_progress"] = compute_class_progress(conducted, total_planned or DEFAULT_TOTAL_CLASSES)
+        enriched.append(item)
+
+    return enriched
 
 
 @router.post("/", summary="Add a new instructor (Admin Only)")

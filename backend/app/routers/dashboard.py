@@ -4,6 +4,7 @@ from app.database import get_db
 from fastapi import APIRouter, Depends, Request
 from app.core.dependencies import require_admin
 from app.core.tenant import resolve_user_tenant_id, tenant_scope_query
+from app.services.class_progress_service import CONDUCTED_SESSION_STATUSES, compute_class_progress, resolve_total_classes
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 
@@ -258,23 +259,43 @@ async def get_overview_analytics(request: Request, admin_user: dict = Depends(re
 
         # 5. Top 3 Modules (Card 4)
         top_modules = []
-        async for m in db.modules.find({}).sort("order", 1).limit(3):
-            m_name = m.get("name") or "Arabic Module"
+        async for m in db.modules.find(tenant_scope_query(tenant_id)).sort("order", 1).limit(3):
+            m_name = m.get("name") or m.get("title") or "Arabic Module"
             m_id = m["_id"]
-            enr_count = await db.students.count_documents({
+            m_id_str = str(m_id)
+            enr_count = await db.students.count_documents(tenant_scope_query(tenant_id, {
                 "$or": [
                     {"module_id": m_id},
-                    {"module_id": str(m_id)},
+                    {"module_id": m_id_str},
                     {"module": m_name},
                     {"selected_module": m_name}
                 ]
-            })
-            order = m.get("order") or 1
-            progress_val = 98 if order == 1 else (95 if order == 2 else 92)
+            }))
+            linked_slot_ids = [
+                str(sid)
+                for sid in await db.enrollments.distinct("slot_id", {"module_id": m_id})
+                if sid
+            ]
+            sess_match = [
+                {"module_id": m_id_str},
+                {"module_id": m_id},
+                {"course_name": m_name},
+            ]
+            if linked_slot_ids:
+                sess_match.append({"slot_id": {"$in": linked_slot_ids}})
+            conducted_count = await db.class_sessions.count_documents(tenant_scope_query(tenant_id, {
+                "$or": sess_match,
+                "status": {"$in": list(CONDUCTED_SESSION_STATUSES)},
+            }))
+            planned_classes = resolve_total_classes(module_doc=m)
+            class_metrics = compute_class_progress(conducted_count, planned_classes)
             top_modules.append({
-                "id": str(m_id),
+                "id": m_id_str,
                 "name": m_name,
-                "avg_progress": progress_val,
+                "total_classes": class_metrics["total_classes"],
+                "conducted_classes": class_metrics["completed_classes"],
+                "remaining_classes": class_metrics["remaining_classes"],
+                "avg_progress": class_metrics["progress_percent"],
                 "enrolled_students": enr_count
             })
 

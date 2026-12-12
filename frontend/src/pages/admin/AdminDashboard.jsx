@@ -5,6 +5,7 @@ import { API_BASE, getAvatarUrl, BACKEND_URL, getActiveTenantSlug, setActiveTena
 import { inputStyle } from '../../components/common/styles';
 import { notificationsApi, messagesApi, studentsApi, reschedulesApi, classSessionsApi, dashboardApi } from '../../api';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
+import { ClassProgressBar } from '../../components/common/ClassProgressBar';
 import { AuditLogsTab } from '../../components/admin/AuditLogsTab';
 import { EmailLogsTab } from '../../components/admin/EmailLogsTab';
 import { TenantsTab } from '../../components/admin/TenantsTab';
@@ -47,6 +48,7 @@ export function AdminDashboard({ onLogout }) {
   const [modName, setModName] = useState('');
   const [modDesc, setModDesc] = useState('');
   const [modOrder, setModOrder] = useState(1);
+  const [modTotalClasses, setModTotalClasses] = useState(24);
   const [modFile, setModFile] = useState(null);
   const [editingModId, setEditingModId] = useState(null);
   const [modFormSuccess, setModFormSuccess] = useState('');
@@ -1133,6 +1135,7 @@ export function AdminDashboard({ onLogout }) {
       formData.append('name', modName);
       formData.append('description', modDesc);
       formData.append('order', modOrder);
+      formData.append('total_classes', modTotalClasses);
       if (modFile) {
         formData.append('image', modFile);
       }
@@ -1152,6 +1155,7 @@ export function AdminDashboard({ onLogout }) {
       setModName('');
       setModDesc('');
       setModOrder(1);
+      setModTotalClasses(24);
       setModFile(null);
       setEditingModId(null);
       if (modFileInputRef.current) modFileInputRef.current.value = "";
@@ -1168,6 +1172,7 @@ export function AdminDashboard({ onLogout }) {
     setModName(mod.name || mod.title || '');
     setModDesc(mod.description || '');
     setModOrder(mod.order || 1);
+    setModTotalClasses(mod.total_classes || 24);
     setModFile(null);
     setModFormSuccess('');
     setModFormError('');
@@ -1178,6 +1183,7 @@ export function AdminDashboard({ onLogout }) {
     setModName('');
     setModDesc('');
     setModOrder(1);
+    setModTotalClasses(24);
     setModFile(null);
     setModFormSuccess('');
     setModFormError('');
@@ -2108,7 +2114,7 @@ export function AdminDashboard({ onLogout }) {
                               {mod.name}
                             </div>
                             <div className="admin-overview-row-sub">
-                              {mod.avg_progress}% Avg. Progress
+                              {mod.conducted_classes || 0} / {mod.total_classes || 24} Classes ({mod.avg_progress || 0}%) • {mod.remaining_classes ?? (mod.total_classes || 24)} Remaining
                             </div>
                           </div>
                         </div>
@@ -4364,13 +4370,18 @@ export function AdminDashboard({ onLogout }) {
 
                         {/* 4-Box Scorecard Grid */}
                         <div>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', textAlign: 'center', marginTop: '0.5rem' }}>
+                          <ClassProgressBar
+                            progress={inst.overall_stats}
+                            label="Overall Course Completion"
+                            compact
+                          />
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', textAlign: 'center', marginTop: '0.65rem' }}>
                             <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '8px 4px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.05)' }}>
                               <span style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8' }}>Conducted</span>
                               <strong style={{ fontSize: '1.15rem', color: '#fff' }}>{inst.overall_stats.conducted}</strong>
                             </div>
                             <div style={{ background: 'rgba(241, 163, 42, 0.05)', padding: '8px 4px', borderRadius: '6px', border: '1px solid rgba(241, 163, 42, 0.12)' }}>
-                              <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-primary)' }}>Baki</span>
+                              <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-primary)' }}>Remaining</span>
                               <strong style={{ fontSize: '1.15rem', color: 'var(--color-primary)' }}>{inst.overall_stats.remaining}</strong>
                             </div>
                             <div style={{ background: 'rgba(243, 156, 18, 0.08)', padding: '8px 4px', borderRadius: '6px', border: '1px solid rgba(243, 156, 18, 0.2)' }}>
@@ -4500,19 +4511,23 @@ export function AdminDashboard({ onLogout }) {
                     : selectedInstructorForDetail.overall_stats;
 
                   return (
-                    <div className="stats-cards-grid" style={{ marginBottom: '1.75rem' }}>
-                      <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
-                        <h4 style={{ color: '#94a3b8', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Total Planned</h4>
-                        <p style={{ fontSize: '1.8rem', fontWeight: 700, color: '#fff', margin: 0 }}>{currentStats.total_planned || 24}</p>
+                    <>
+                      <div style={{ marginBottom: '1rem' }}>
+                        <ClassProgressBar progress={currentStats} label="Course Classes Progress" />
                       </div>
-                      <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
-                        <h4 style={{ color: 'var(--color-primary)', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Conducted</h4>
-                        <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: 0 }}>{currentStats.conducted || 0}</p>
-                      </div>
-                      <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
-                        <h4 style={{ color: 'var(--color-primary)', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Baki (Remaining)</h4>
-                        <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: 0 }}>{currentStats.remaining || 0}</p>
-                      </div>
+                      <div className="stats-cards-grid" style={{ marginBottom: '1.75rem' }}>
+                        <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
+                          <h4 style={{ color: '#94a3b8', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Total Planned</h4>
+                          <p style={{ fontSize: '1.8rem', fontWeight: 700, color: '#fff', margin: 0 }}>{currentStats.total_planned || 24}</p>
+                        </div>
+                        <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
+                          <h4 style={{ color: 'var(--color-primary)', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Conducted</h4>
+                          <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: 0 }}>{currentStats.conducted || 0}</p>
+                        </div>
+                        <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
+                          <h4 style={{ color: 'var(--color-primary)', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Remaining</h4>
+                          <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: 0 }}>{currentStats.remaining ?? 0}</p>
+                        </div>
                       <div className="glass-panel" style={{ padding: '1.25rem', textAlign: 'center' }}>
                         <h4 style={{ color: '#f39c12', fontSize: '0.82rem', margin: '0 0 4px 0' }}>Late Starts</h4>
                         <p style={{ fontSize: '1.8rem', fontWeight: 700, color: '#f39c12', margin: 0 }}>{currentStats.late || 0}</p>
@@ -4526,6 +4541,7 @@ export function AdminDashboard({ onLogout }) {
                         <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--color-primary)', margin: 0 }}>{currentStats.rescheduled || 0}</p>
                       </div>
                     </div>
+                    </>
                   );
                 })()}
 
@@ -4978,6 +4994,10 @@ export function AdminDashboard({ onLogout }) {
                     <label htmlFor="admin_mod_order" style={{ display: 'block', color: 'var(--color-primary)', marginBottom: '0.4rem', fontSize: '0.9rem' }}>Display Order</label>
                     <input id="admin_mod_order" type="number" min="1" placeholder="1" value={modOrder} onChange={e => setModOrder(Number.parseInt(e.target.value, 10) || 1)} style={{ ...inputStyle, width: '100%' }} />
                   </div>
+                  <div style={{ flex: 1, minWidth: '140px' }}>
+                    <label htmlFor="admin_mod_total_classes" style={{ display: 'block', color: 'var(--color-primary)', marginBottom: '0.4rem', fontSize: '0.9rem' }}>Total Classes</label>
+                    <input id="admin_mod_total_classes" type="number" min="1" placeholder="24" value={modTotalClasses} onChange={e => setModTotalClasses(Math.max(1, Number.parseInt(e.target.value, 10) || 24))} style={{ ...inputStyle, width: '100%' }} />
+                  </div>
                 </div>
 
                 <div>
@@ -5010,6 +5030,7 @@ export function AdminDashboard({ onLogout }) {
                     <th style={tableHeaderStyle}>Order</th>
                     <th style={tableHeaderStyle}>Icon/Image</th>
                     <th style={tableHeaderStyle}>Module Name</th>
+                    <th style={tableHeaderStyle}>Total Classes</th>
                     <th style={tableHeaderStyle}>Description</th>
                     <th style={tableHeaderStyle}>Actions</th>
                   </tr>
@@ -5030,6 +5051,7 @@ export function AdminDashboard({ onLogout }) {
                           )}
                         </td>
                         <td style={tableCellStyle}><strong>{modTitle}</strong></td>
+                        <td style={tableCellStyle}>{mod.total_classes || 24} Classes</td>
                         <td style={tableCellStyle}>{mod.description || '-'}</td>
                         <td style={tableCellStyle}>
                           <div style={{ display: 'flex', gap: '8px' }}>

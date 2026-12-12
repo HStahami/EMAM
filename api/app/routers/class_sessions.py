@@ -1,10 +1,20 @@
 from datetime import datetime, timezone
 from typing import Optional, List
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException, Depends, Query, status
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, status
 from pydantic import BaseModel
 from app.database import get_db
 from app.core.dependencies import get_current_user, require_roles
+from app.core.tenant import resolve_user_tenant_id, tenant_scope_query
+from app.services.class_progress_service import (
+    DEFAULT_TOTAL_CLASSES,
+    build_module_lookup,
+    compute_class_progress,
+    is_session_conducted,
+    resolve_slot_course_info,
+    session_matches_instructor,
+    session_matches_slot,
+)
 
 router = APIRouter(prefix="/api/class-sessions", tags=["Class Sessions"])
 
@@ -41,6 +51,7 @@ class MakeupCreate(BaseModel):
 
 @router.get("/stats", summary="Get comprehensive class tracking stats for all instructors")
 async def get_all_instructors_class_stats(
+    request: Request,
     current_user: dict = Depends(get_current_user)
 ):
     db = get_db()
@@ -48,68 +59,82 @@ async def get_all_instructors_class_stats(
         raise HTTPException(status_code=500, detail="Database unavailable")
 
     try:
-        # Fetch all instructors
-        instructors = await db.instructors.find().to_list(100)
-        # Fetch all slots
-        all_slots = await db.slots.find().to_list(200)
-        # Fetch all class sessions
-        all_sessions = await db.class_sessions.find().to_list(2000)
-        # Fetch all reschedules
-        all_reschedules = await db.reschedules.find().to_list(1000)
+        tenant_id = resolve_user_tenant_id(current_user, request)
+        scope = tenant_scope_query(tenant_id)
+
+        instructors = await db.instructors.find(scope).to_list(100)
+        all_slots = await db.slots.find(scope).to_list(200)
+        all_sessions = await db.class_sessions.find(scope).to_list(2000)
+        all_reschedules = await db.reschedules.find(scope).to_list(1000)
+        all_modules = await db.modules.find(scope).to_list(100)
+        all_enrollments = await db.enrollments.find({"status": {"$in": ["active", "Active"]}}).to_list(1000)
+        modules_by_id, modules_by_name = build_module_lookup(all_modules)
 
         instructor_stats_list = []
 
         for inst in instructors:
             inst_id = str(inst.get("_id") or inst.get("id"))
+            inst_user_id = str(inst.get("user_id") or "")
             inst_name = inst.get("name", "Instructor")
             inst_email = inst.get("email", "")
             inst_avatar = inst.get("avatar", "")
+
+            enrolled_slot_ids = {
+                str(e.get("slot_id"))
+                for e in all_enrollments
+                if str(e.get("instructor_id") or "") in (inst_id, inst_user_id) and e.get("slot_id")
+            }
 
             # Match slots assigned to this instructor
             assigned_slots = []
             for s in all_slots:
                 s_id = str(s["_id"])
-                # Check assigned_slots on instructor or instructor_id on slot
                 is_assigned = (
-                    s.get("instructor_id") == inst_id or
+                    s.get("instructor_id") in (inst_id, inst_user_id) or
                     s.get("instructor_name") == inst_name or
+                    s_id in enrolled_slot_ids or
                     (inst.get("assigned_slots") and s_id in [str(x) for x in inst.get("assigned_slots", [])]) or
                     (inst.get("slots") and s_id in [str(x) for x in inst.get("slots", [])])
                 )
                 if is_assigned:
                     slot_title = f"{s.get('days', '')} {s.get('time', '')}".strip()
+                    course_name, total_planned = resolve_slot_course_info(
+                        s, all_enrollments, modules_by_id, modules_by_name
+                    )
                     assigned_slots.append({
                         "slot_id": s_id,
                         "slot_title": slot_title,
                         "days": s.get("days", ""),
                         "time": s.get("time", ""),
-                        "course_name": s.get("course_name") or s.get("module_name") or "Arabic Program",
+                        "course_name": course_name,
                         "is_live": bool(s.get("is_live", False)),
-                        "total_planned": 24
+                        "total_planned": total_planned
                     })
 
-            # If no slots found explicitly, check if instructor is assigned in students
             if not assigned_slots:
+                fallback_name, fallback_total = resolve_slot_course_info(
+                    None, all_enrollments, modules_by_id, modules_by_name
+                )
                 assigned_slots.append({
                     "slot_id": f"inst_slot_{inst_id[:6]}",
                     "slot_title": "Arabic Program (General)",
                     "days": "Mon & Wed",
                     "time": "08:00 PM",
-                    "course_name": "Arabic Program",
+                    "course_name": fallback_name,
                     "is_live": False,
-                    "total_planned": 24
+                    "total_planned": fallback_total
                 })
 
             # Filter sessions belonging to this instructor
             inst_sessions = [
                 sess for sess in all_sessions
-                if str(sess.get("instructor_id")) == inst_id or sess.get("instructor_name") == inst_name
+                if session_matches_instructor(sess, [inst_id, inst_user_id], inst_name)
             ]
 
             # Filter reschedules for this instructor
             inst_reschedules = [
                 r for r in all_reschedules
-                if str(r.get("instructor_id")) == inst_id or r.get("instructor_name") == inst_name
+                if str(r.get("instructor_id")) in (inst_id, inst_user_id) or r.get("instructor_name") == inst_name
             ]
 
             # Calculate stats per course/slot
@@ -119,20 +144,20 @@ async def get_all_instructors_class_stats(
                 s_title = slot_info["slot_title"]
                 slot_sessions = [
                     sess for sess in inst_sessions
-                    if str(sess.get("slot_id")) == s_id or sess.get("slot_title") == s_title
+                    if session_matches_slot(sess, s_id, s_title)
                 ]
                 slot_reschedules = [
                     r for r in inst_reschedules
                     if str(r.get("slot_id")) == s_id or r.get("slot_name") == s_title
                 ]
 
-                conducted = sum(1 for sess in slot_sessions if sess.get("status") in ["Conducted", "On-Time", "Late"])
+                conducted = sum(1 for sess in slot_sessions if is_session_conducted(sess))
                 on_time = sum(1 for sess in slot_sessions if sess.get("is_late") is False and sess.get("status") in ["Conducted", "On-Time"])
                 late = sum(1 for sess in slot_sessions if sess.get("is_late") is True or sess.get("status") == "Late")
                 missed = sum(1 for sess in slot_sessions if sess.get("status") == "Missed")
                 rescheduled_count = len(slot_reschedules)
-                total_planned = slot_info.get("total_planned", 24)
-                remaining = max(0, total_planned - conducted)
+                total_planned = slot_info.get("total_planned", DEFAULT_TOTAL_CLASSES)
+                progress_metrics = compute_class_progress(conducted, total_planned)
 
                 course_stats[s_id] = {
                     "slot_id": s_id,
@@ -140,9 +165,10 @@ async def get_all_instructors_class_stats(
                     "course_name": slot_info["course_name"],
                     "days": slot_info["days"],
                     "time": slot_info["time"],
-                    "total_planned": total_planned,
-                    "conducted": conducted,
-                    "remaining": remaining,
+                    "total_planned": progress_metrics["total_classes"],
+                    "conducted": progress_metrics["completed_classes"],
+                    "remaining": progress_metrics["remaining_classes"],
+                    "progress_percent": progress_metrics["progress_percent"],
                     "on_time": on_time,
                     "late": late,
                     "missed": missed,
@@ -150,13 +176,13 @@ async def get_all_instructors_class_stats(
                 }
 
             # Overall stats across all courses
-            overall_conducted = sum(1 for sess in inst_sessions if sess.get("status") in ["Conducted", "On-Time", "Late"])
+            overall_conducted = sum(1 for sess in inst_sessions if is_session_conducted(sess))
             overall_on_time = sum(1 for sess in inst_sessions if sess.get("is_late") is False and sess.get("status") in ["Conducted", "On-Time"])
             overall_late = sum(1 for sess in inst_sessions if sess.get("is_late") is True or sess.get("status") == "Late")
             overall_missed = sum(1 for sess in inst_sessions if sess.get("status") == "Missed")
             overall_rescheduled = len(inst_reschedules)
-            overall_total_planned = sum(s.get("total_planned", 24) for s in assigned_slots) or 24
-            overall_remaining = max(0, overall_total_planned - overall_conducted)
+            overall_total_planned = sum(s.get("total_planned", DEFAULT_TOTAL_CLASSES) for s in assigned_slots) or DEFAULT_TOTAL_CLASSES
+            overall_progress = compute_class_progress(overall_conducted, overall_total_planned)
 
             is_live_any = any(s.get("is_live") for s in assigned_slots)
 
@@ -169,9 +195,10 @@ async def get_all_instructors_class_stats(
                 "assigned_slots": assigned_slots,
                 "is_multi_course": len(assigned_slots) > 1,
                 "overall_stats": {
-                    "total_planned": overall_total_planned,
-                    "conducted": overall_conducted,
-                    "remaining": overall_remaining,
+                    "total_planned": overall_progress["total_classes"],
+                    "conducted": overall_progress["completed_classes"],
+                    "remaining": overall_progress["remaining_classes"],
+                    "progress_percent": overall_progress["progress_percent"],
                     "on_time": overall_on_time,
                     "late": overall_late,
                     "missed": overall_missed,

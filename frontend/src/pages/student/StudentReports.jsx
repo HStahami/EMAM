@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { reportsApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import { ClassProgressBar } from '../../components/common/ClassProgressBar';
 
 export function StudentReports() {
   const { user } = useAuth();
@@ -130,6 +131,12 @@ export function StudentReports() {
           </div>
         </div>
       </div>
+
+      {/* Course Classes Progress */}
+      <ClassProgressBar
+        progress={report.classes}
+        label="Course Classes Completion"
+      />
 
       {/* 3 Analytics Pillar Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Users, ClipboardCheck, CheckSquare, Clock } from "lucide-react";
 import { instructorsApi } from "../../api";
+import { ClassProgressBar } from "../../components/common/ClassProgressBar";
 
 export function InstructorClasses() {
   const [classes, setClasses] = useState([]);
@@ -103,6 +104,11 @@ export function InstructorClasses() {
                   {c.students_count} {c.students_count === 1 ? "enrolled student" : "enrolled students"}
                 </span>
               </div>
+
+              <ClassProgressBar
+                progress={c.class_progress}
+                label={c.course_name || "Course Classes Progress"}
+              />
 
               <div style={{ display: "flex", gap: "0.8rem", marginTop: "auto" }}>
                 <Link

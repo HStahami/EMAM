@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { studentsApi } from '../../api';
+import { ClassProgressBar } from '../../components/common/ClassProgressBar';
 
 export function StudentCourses() {
   const [courses, setCourses] = useState([]);
@@ -119,6 +120,12 @@ export function StudentCourses() {
                 <p style={{ color: '#f0ceb3', fontSize: '0.9rem', lineHeight: '1.5', margin: 0 }}>
                   {mod.description || 'Comprehensive Arabic program covering foundational grammar, morphology, and reading skills.'}
                 </p>
+
+                {/* Course Classes Progress */}
+                <ClassProgressBar
+                  progress={item.class_progress}
+                  label="Course Classes Progress"
+                />
 
                 {/* Details Grid: Instructor & Schedule */}
                 <div

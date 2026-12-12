@@ -14,12 +14,17 @@ import {
 } from "lucide-react";
 import { instructorsApi, submissionsApi } from "../../api";
 import { useAuth } from "../../context/AuthContext";
+import { ClassProgressBar } from "../../components/common/ClassProgressBar";
 
 export function InstructorDashboard() {
   const { user } = useAuth();
   const [stats, setStats] = useState({
     total_students: 0,
     active_classes: 0,
+    total_classes: 24,
+    completed_classes: 0,
+    remaining_classes: 24,
+    course_progress_percent: 0,
     pending_submissions: 0,
     tasks_assigned: 0,
     attendance_today: 0,
@@ -43,6 +48,10 @@ export function InstructorDashboard() {
         setStats({
           total_students: statsData.total_students || 0,
           active_classes: statsData.active_classes || 0,
+          total_classes: statsData.total_classes || 24,
+          completed_classes: statsData.completed_classes || 0,
+          remaining_classes: statsData.remaining_classes ?? (statsData.total_classes || 24),
+          course_progress_percent: statsData.course_progress_percent || 0,
           pending_submissions: statsData.pending_submissions || subsData.length || 0,
           tasks_assigned: statsData.tasks_assigned || 0,
           attendance_today: statsData.attendance_today || 0,
@@ -63,6 +72,7 @@ export function InstructorDashboard() {
   const statCards = [
     { title: "My Students", value: stats.total_students, icon: <Users size={22} color="var(--color-primary)" />, link: "/instructor/students" },
     { title: "Active Classes", value: stats.active_classes, icon: <Calendar size={22} color="var(--color-primary)" />, link: "/instructor/classes" },
+    { title: "Course Progress", value: `${stats.completed_classes}/${stats.total_classes}`, subtitle: `${stats.remaining_classes} remaining (${stats.course_progress_percent}%)`, icon: <Video size={22} color="var(--color-primary)" />, link: "/instructor/classes" },
     { title: "Pending Grading", value: stats.pending_submissions, icon: <FileText size={22} color="#ffb86c" />, link: "/instructor/submissions" },
     { title: "Tasks Assigned", value: stats.tasks_assigned, icon: <CheckSquare size={22} color="#a29bfe" />, link: "/instructor/tasks" },
     { title: "Attendance Today", value: stats.attendance_today, icon: <ClipboardCheck size={22} color="#55efc4" />, link: "/instructor/attendance" },
@@ -205,6 +215,9 @@ export function InstructorDashboard() {
               {card.icon}
             </div>
             <div style={{ fontSize: "2rem", fontWeight: "700", color: "#fff" }}>{card.value}</div>
+            {card.subtitle && (
+              <div style={{ fontSize: "0.78rem", color: "#f0ceb3", marginTop: "-0.35rem" }}>{card.subtitle}</div>
+            )}
             <div style={{ fontSize: "0.8rem", color: "var(--color-primary)", display: "flex", alignItems: "center", gap: "0.3rem" }}>
               View details <ArrowRight size={14} />
             </div>
@@ -241,63 +254,70 @@ export function InstructorDashboard() {
                     padding: "1rem",
                     borderRadius: "8px",
                     display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center"
+                    flexDirection: "column",
+                    gap: "0.45rem"
                   }}
                 >
-                  <div>
-                    <div style={{ fontWeight: "600", fontSize: "0.95rem" }}>{c.days}</div>
-                    <div style={{ fontSize: "0.85rem", color: "#f0ceb3" }}>{c.time}</div>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    {c.is_live && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ fontWeight: "600", fontSize: "0.95rem" }}>{c.days}</div>
+                      <div style={{ fontSize: "0.85rem", color: "#f0ceb3" }}>{c.time}</div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                      {c.is_live && (
+                        <span
+                          style={{
+                            background: "rgba(241, 163, 42, 0.15)",
+                            color: "var(--color-primary)",
+                            padding: "3px 8px",
+                            borderRadius: "6px",
+                            fontSize: "0.75rem",
+                            fontWeight: "700"
+                          }}
+                        >
+                          ● LIVE NOW
+                        </span>
+                      )}
                       <span
                         style={{
-                          background: "rgba(241, 163, 42, 0.15)",
+                          background: "rgba(241, 163, 42, 0.12)",
                           color: "var(--color-primary)",
-                          padding: "3px 8px",
-                          borderRadius: "6px",
-                          fontSize: "0.75rem",
-                          fontWeight: "700"
+                          padding: "3px 10px",
+                          borderRadius: "12px",
+                          fontSize: "0.8rem",
+                          fontWeight: "600"
                         }}
                       >
-                        ● LIVE NOW
+                        {c.students_count} {c.students_count === 1 ? "student" : "students"}
                       </span>
-                    )}
-                    <span
-                      style={{
-                        background: "rgba(241, 163, 42, 0.12)",
-                        color: "var(--color-primary)",
-                        padding: "3px 10px",
-                        borderRadius: "12px",
-                        fontSize: "0.8rem",
-                        fontWeight: "600"
-                      }}
-                    >
-                      {c.students_count} {c.students_count === 1 ? "student" : "students"}
-                    </span>
-                    <Link
-                      to={`/instructor/classroom?slot_id=${c.slot_id}&auto_start=true`}
-                      className={c.is_live ? "btn-primary" : "glass-panel"}
-                      style={{
-                        padding: "5px 12px",
-                        fontSize: "0.8rem",
-                        textDecoration: "none",
-                        borderRadius: "6px",
-                        fontWeight: 600,
-                        color: "var(--color-primary)",
-                        backgroundColor: c.is_live ? undefined : "rgba(105, 14, 31, 0.45)",
-                        border: "1px solid rgba(241, 163, 42, 0.35)",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        transition: "all 0.2s"
-                      }}
-                    >
-                      <Video size={13} />
-                      {c.is_live ? "Join Live" : "Launch Class"}
-                    </Link>
+                      <Link
+                        to={`/instructor/classroom?slot_id=${c.slot_id}&auto_start=true`}
+                        className={c.is_live ? "btn-primary" : "glass-panel"}
+                        style={{
+                          padding: "5px 12px",
+                          fontSize: "0.8rem",
+                          textDecoration: "none",
+                          borderRadius: "6px",
+                          fontWeight: 600,
+                          color: "var(--color-primary)",
+                          backgroundColor: c.is_live ? undefined : "rgba(105, 14, 31, 0.45)",
+                          border: "1px solid rgba(241, 163, 42, 0.35)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          transition: "all 0.2s"
+                        }}
+                      >
+                        <Video size={13} />
+                        {c.is_live ? "Join Live" : "Launch Class"}
+                      </Link>
+                    </div>
                   </div>
+                  <ClassProgressBar
+                    progress={c.class_progress}
+                    label={c.course_name || "Course Classes"}
+                    compact
+                  />
                 </div>
               ))}
             </div>

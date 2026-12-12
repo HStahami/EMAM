@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Sun, Moon } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 
 export function ThemeToggle({ style = {}, className = '' }) {
   const { theme, toggleTheme } = useTheme();
   const isLight = theme === 'light';
+  const [hovered, setHovered] = useState(false);
 
   return (
     <button
@@ -17,27 +18,22 @@ export function ThemeToggle({ style = {}, className = '' }) {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        width: '38px',
-        height: '38px',
-        borderRadius: '50%',
-        background: isLight ? 'rgba(105, 14, 31, 0.08)' : 'rgba(241, 163, 42, 0.12)',
-        border: `1px solid ${isLight ? 'rgba(105, 14, 31, 0.22)' : 'rgba(241, 163, 42, 0.3)'}`,
-        color: isLight ? '#690e1f' : 'var(--color-primary)',
+        background: 'transparent',
+        border: 'none',
+        padding: '6px',
+        color: hovered
+          ? (isLight ? '#8b152b' : 'var(--color-primary)')
+          : (isLight ? '#690e1f' : '#f0ceb3'),
         cursor: 'pointer',
-        transition: 'all 0.25s ease',
+        transition: 'color 0.18s ease, opacity 0.18s ease',
         flexShrink: 0,
+        lineHeight: 1,
         ...style
       }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.transform = 'scale(1.08)';
-        e.currentTarget.style.borderColor = isLight ? '#690e1f' : 'var(--color-primary)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.transform = 'scale(1)';
-        e.currentTarget.style.borderColor = isLight ? 'rgba(105, 14, 31, 0.22)' : 'rgba(241, 163, 42, 0.3)';
-      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
-      {isLight ? <Moon size={18} /> : <Sun size={18} />}
+      {isLight ? <Moon size={20} /> : <Sun size={20} />}
     </button>
   );
 }

@@ -1418,21 +1418,21 @@ export function AdminDashboard({ onLogout }) {
             }}
             style={{
               position: 'relative',
-              background: activeTab === 'notifications' ? 'rgba(241, 163, 42, 0.15)' : 'rgba(241, 163, 42, 0.08)',
+              background: 'transparent',
               color: activeTab === 'notifications' ? 'var(--color-primary)' : '#f0ceb3',
-              border: activeTab === 'notifications' ? '1px solid var(--color-primary)' : '1px solid rgba(241, 163, 42, 0.25)',
-              padding: '6px 10px',
-              borderRadius: '8px',
+              border: 'none',
+              padding: '6px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              transition: 'all 0.15s ease'
+              lineHeight: 1,
+              transition: 'color 0.18s ease'
             }}
             title={unreadNotifsCount > 0 ? `Notifications (${unreadNotifsCount} unread)` : 'Notifications'}
             aria-label={unreadNotifsCount > 0 ? `Notifications (${unreadNotifsCount} unread)` : 'Notifications'}
           >
-            <Bell size={18} />
+            <Bell size={20} />
             {unreadNotifsCount > 0 && (
               <span
                 style={{

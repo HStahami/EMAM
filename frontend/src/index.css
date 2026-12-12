@@ -1362,6 +1362,14 @@ body {
   -webkit-text-fill-color: transparent !important;
 }
 
+[data-theme='light'] .admin-top-bar button[aria-label^="Notifications"] {
+  color: #690e1f !important;
+}
+
+[data-theme='light'] .admin-top-bar button[aria-label^="Notifications"]:hover {
+  color: #8b152b !important;
+}
+
 /* Admin Top Bar Menu Toggle Button */
 .admin-menu-toggle-btn {
   display: inline-flex;
@@ -1956,10 +1964,21 @@ body {
   -webkit-text-fill-color: transparent !important;
 }
 
-[data-theme='light'] .portal-header button.hide-mobile {
-  background: #faf5f0 !important;
-  border: 1px solid rgba(105, 14, 31, 0.16) !important;
+.portal-sidebar-toggle-btn:hover,
+.portal-header a[title="Notifications"]:hover {
+  color: var(--color-primary) !important;
+}
+
+[data-theme='light'] .portal-header button.hide-mobile,
+[data-theme='light'] .portal-header .portal-sidebar-toggle-btn {
+  background: transparent !important;
+  border: none !important;
   color: #690e1f !important;
+}
+
+[data-theme='light'] .portal-header .portal-sidebar-toggle-btn:hover,
+[data-theme='light'] .portal-header a[title="Notifications"]:hover {
+  color: #8b152b !important;
 }
 
 [data-theme='light'] .portal-mobile-toggle {

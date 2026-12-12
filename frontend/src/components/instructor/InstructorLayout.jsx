@@ -178,25 +178,23 @@ export function InstructorLayout({ children }) {
           <button
             type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="hide-mobile"
+            className="hide-mobile portal-sidebar-toggle-btn"
             style={{
-              background: "rgba(105, 14, 31, 0.5)",
-              border: "1px solid rgba(241, 163, 42, 0.25)",
-              color: "var(--color-primary)",
-              borderRadius: "6px",
+              background: "transparent",
+              border: "none",
+              color: "#f0ceb3",
               cursor: "pointer",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              width: "32px",
-              height: "32px",
-              padding: 0,
-              transition: "all 0.2s ease",
+              padding: "6px",
+              lineHeight: 1,
+              transition: "color 0.18s ease",
             }}
             title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
             aria-label="Toggle Sidebar"
           >
-            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
 
           <span

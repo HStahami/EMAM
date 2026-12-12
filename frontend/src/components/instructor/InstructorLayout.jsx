@@ -17,11 +17,14 @@ import {
   Lock,
   AlertCircle,
   MessageCircle,
-  Video
+  Video,
+  PanelLeftClose,
+  PanelLeftOpen
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { notificationsApi, authApi } from "../../api";
 import { getAvatarUrl } from "../../api/client";
+import { ThemeToggle } from "../common/ThemeToggle";
 import { inputStyle } from "../common/styles";
 import { InstructorFeatureTourModal, isFeatureTourCompleted } from "./InstructorFeatureTourModal";
 
@@ -30,6 +33,7 @@ export function InstructorLayout({ children }) {
   const location = useLocation();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showTour, setShowTour] = useState(false);
 
@@ -169,6 +173,32 @@ export function InstructorLayout({ children }) {
               Emam LMS
             </span>
           </Link>
+
+          {/* Desktop Sidebar Collapse Toggle */}
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            className="hide-mobile"
+            style={{
+              background: "rgba(105, 14, 31, 0.5)",
+              border: "1px solid rgba(241, 163, 42, 0.25)",
+              color: "var(--color-primary)",
+              borderRadius: "6px",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: "32px",
+              height: "32px",
+              padding: 0,
+              transition: "all 0.2s ease",
+            }}
+            title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            aria-label="Toggle Sidebar"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+
           <span
             className="portal-header-badge"
             style={{
@@ -185,34 +215,8 @@ export function InstructorLayout({ children }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          {/* Faculty Tour Button */}
-          <button
-            type="button"
-            onClick={() => setShowTour(true)}
-            title="Take Faculty Tour"
-            aria-label="Take Faculty Tour"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              background: "rgba(241, 163, 42, 0.12)",
-              border: "1px solid rgba(241, 163, 42, 0.35)",
-              color: "var(--color-primary)",
-              padding: "5px 12px",
-              borderRadius: "6px",
-              fontSize: "0.78rem",
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "rgba(241, 163, 42, 0.22)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "rgba(241, 163, 42, 0.12)";
-            }}
-          >
-            Faculty Tour
-          </button>
+          {/* Light / Dark Theme Toggle */}
+          <ThemeToggle />
 
           <Link
             to="/instructor/notifications"
@@ -252,15 +256,22 @@ export function InstructorLayout({ children }) {
 
           <Link
             to="/instructor/profile"
-            style={{ display: "flex", alignItems: "center", gap: "0.5rem", textDecoration: "none", color: "inherit" }}
+            className="hide-mobile"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              textDecoration: "none",
+              color: "#f0ceb3",
+              background: "rgba(255, 255, 255, 0.05)",
+              border: "1px solid rgba(241, 163, 42, 0.22)",
+              borderRadius: "6px",
+              padding: "0.32rem 0.65rem",
+              fontSize: "0.84rem",
+              fontWeight: "600",
+            }}
             title="Instructor Profile"
           >
-            <img
-              src={getAvatarUrl(user?.avatar, user?.username || "Instructor")}
-              alt="Avatar"
-              style={{ width: 34, height: 34, borderRadius: "50%", border: "1px solid var(--color-primary)", objectFit: "cover" }}
-            />
-            <span className="hide-mobile" style={{ fontSize: "0.88rem", fontWeight: "500" }}>{user?.username || "Instructor"}</span>
+            <span>{user?.username || "Instructor"}</span>
           </Link>
 
           <button
@@ -296,7 +307,15 @@ export function InstructorLayout({ children }) {
       </header>
 
       {/* Desktop Sidebar (Hidden on mobile via CSS) */}
-      <aside className="portal-desktop-sidebar">
+      <aside
+        className="portal-desktop-sidebar"
+        style={{
+          transform: sidebarCollapsed ? "translateX(-100%)" : "translateX(0)",
+          opacity: sidebarCollapsed ? 0 : 1,
+          pointerEvents: sidebarCollapsed ? "none" : "auto",
+          transition: "transform 0.25s ease, opacity 0.2s ease",
+        }}
+      >
         <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
           {navItems.map((item) => {
             const isActive = location.pathname === item.path;
@@ -304,6 +323,7 @@ export function InstructorLayout({ children }) {
               <Link
                 key={item.path}
                 to={item.path}
+                className={`portal-nav-item ${isActive ? "active" : ""}`}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -426,6 +446,7 @@ export function InstructorLayout({ children }) {
                   <Link
                     key={item.path}
                     to={item.path}
+                    className={`portal-nav-item ${isActive ? "active" : ""}`}
                     onClick={() => setMobileOpen(false)}
                     style={{
                       display: "flex",
@@ -518,7 +539,14 @@ export function InstructorLayout({ children }) {
       )}
 
       {/* Main Content Area (Full width on mobile, offset on desktop) */}
-      <main className="portal-main-content">
+      <main
+        className="portal-main-content"
+        style={{
+          marginLeft: sidebarCollapsed ? 0 : undefined,
+          width: sidebarCollapsed ? "100%" : undefined,
+          transition: "margin-left 0.25s ease, width 0.25s ease",
+        }}
+      >
         {children || <Outlet />}
       </main>
 

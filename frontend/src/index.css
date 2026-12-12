@@ -2001,7 +2001,8 @@ body {
   color: #690e1f !important;
 }
 
-[data-theme='light'] .portal-header a[href="/student/profile"] {
+[data-theme='light'] .portal-header a[href="/student/profile"],
+[data-theme='light'] .portal-header a[href="/instructor/profile"] {
   background: #faf5f0 !important;
   border-color: rgba(105, 14, 31, 0.2) !important;
   color: #690e1f !important;
